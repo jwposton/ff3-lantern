@@ -1,4 +1,9 @@
-"""Local auth bootstrap: role seeding and first admin user (D-01, D-02, D-04–D-08)."""
+"""Auth bootstrap: role seeding and first admin (local startup / OIDC login-time).
+
+Local mode creates the first admin from bootstrap username/password at startup.
+OIDC mode seeds roles only at startup; admin promotion via
+FF3LANTERN_BOOTSTRAP_ADMIN_EMAIL happens at OIDC callback, not via a startup insert.
+"""
 
 from __future__ import annotations
 
@@ -66,6 +71,19 @@ async def ensure_local_auth_ready(settings: AuthSettings) -> None:
         await _seed_roles()
 
     if settings.auth_mode != "local":
+        # OIDC: roles only at startup (D-06). Bootstrap admin email promotion
+        # runs at authenticated callback — never insert users here (D-05).
+        if (
+            not settings.bootstrap_admin_email
+            and await sidecar_db.count_enabled_system_admins() == 0
+            and await sidecar_db.count_users() == 0
+        ):
+            logger.warning(
+                "FF3LANTERN_AUTH_MODE=oidc with no users and no "
+                "FF3LANTERN_BOOTSTRAP_ADMIN_EMAIL. Set that email and/or enable "
+                "auto-provision (FF3LANTERN_OIDC_AUTO_PROVISION), or pre-create "
+                "an admin; promotion still happens only at OIDC login callback."
+            )
         return
 
     if await sidecar_db.count_users() > 0:
