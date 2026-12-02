@@ -14,6 +14,8 @@ _PUBLIC_AUTH_PATHS = frozenset(
         "/api/auth/login",
         "/api/auth/refresh",
         "/api/auth/logout",
+        "/api/auth/oidc/login",
+        "/api/auth/oidc/callback",
     }
 )
 

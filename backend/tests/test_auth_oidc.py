@@ -423,3 +423,26 @@ async def test_oidc_complete_login_exchanges_code_for_claims():
     assert claims["sub"] == "user-sub-1"
     assert claims.get("email") == "user@example.com"
     assert OIDC_TX_COOKIE_NAME  # constant imported / used by helpers
+
+
+def test_oidc_public_allowlist_includes_login_and_callback():
+    """OIDC login/callback paths are on the middleware public allowlist."""
+    from auth.middleware import _PUBLIC_AUTH_PATHS
+
+    assert "/api/auth/oidc/login" in _PUBLIC_AUTH_PATHS
+    assert "/api/auth/oidc/callback" in _PUBLIC_AUTH_PATHS
+    # SSO users are not in must-change flow
+    from auth.middleware import _MUST_CHANGE_ALLOWLIST
+
+    assert "/api/auth/oidc/login" not in _MUST_CHANGE_ALLOWLIST
+    assert "/api/auth/oidc/callback" not in _MUST_CHANGE_ALLOWLIST
+
+
+def test_oidc_login_not_401_without_session(oidc_client):
+    """Unauthenticated GET /api/auth/oidc/login must not be blocked by middleware.
+
+    Routes mount in plan 37-03 (then expect 302). Until then 404 is fine — not 401.
+    """
+    response = oidc_client.get("/api/auth/oidc/login", follow_redirects=False)
+    assert response.status_code != 401
+    assert response.status_code in (302, 404, 405)

@@ -128,6 +128,42 @@ def secured_client(monkeypatch, data_dir, bootstrap_env):
     importlib.reload(main)
 
 
+@pytest.fixture
+def oidc_env(monkeypatch, data_dir):
+    """Required OIDC env for auth_mode=oidc (does not reload main)."""
+    monkeypatch.setenv("FF3LANTERN_AUTH_MODE", "oidc")
+    monkeypatch.setenv("OIDC_ISSUER", "https://idp.test")
+    monkeypatch.setenv("OIDC_CLIENT_ID", "lantern-client")
+    monkeypatch.setenv("OIDC_CLIENT_SECRET", "oidc-client-secret")
+    monkeypatch.setenv(
+        "OIDC_REDIRECT_URI", "https://lantern.test/api/auth/oidc/callback"
+    )
+    monkeypatch.delenv("FF3LANTERN_BOOTSTRAP_ADMIN_USERNAME", raising=False)
+    monkeypatch.delenv("FF3LANTERN_BOOTSTRAP_ADMIN_PASSWORD", raising=False)
+
+
+@pytest.fixture
+def oidc_client(monkeypatch, oidc_env):
+    """TestClient with auth_mode=oidc middleware; local-only secured_client stays separate."""
+    import main
+
+    importlib.reload(main)
+    yield TestClient(main.app)
+    monkeypatch.setenv("FF3LANTERN_AUTH_MODE", "none")
+    for key in (
+        "OIDC_ISSUER",
+        "OIDC_CLIENT_ID",
+        "OIDC_CLIENT_SECRET",
+        "OIDC_REDIRECT_URI",
+        "OIDC_SCOPES",
+        "FF3LANTERN_OIDC_AUTO_PROVISION",
+        "FF3LANTERN_OIDC_DEFAULT_ROLE_SLUG",
+        "FF3LANTERN_BOOTSTRAP_ADMIN_EMAIL",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    importlib.reload(main)
+
+
 async def _ensure_test_user(user_id: int = 1) -> None:
     from auth.passwords import hash_password
 
