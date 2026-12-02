@@ -438,11 +438,249 @@ def test_oidc_public_allowlist_includes_login_and_callback():
     assert "/api/auth/oidc/callback" not in _MUST_CHANGE_ALLOWLIST
 
 
-def test_oidc_login_not_401_without_session(oidc_client):
-    """Unauthenticated GET /api/auth/oidc/login must not be blocked by middleware.
+def test_oidc_login_not_401_without_session(oidc_client, monkeypatch):
+    """Unauthenticated GET /api/auth/oidc/login redirects to IdP (not 401)."""
+    from auth import oidc as oidc_mod
 
-    Routes mount in plan 37-03 (then expect 302). Until then 404 is fine — not 401.
-    """
+    private_pem, jwks = _rsa_keypair()
+    del private_pem
+    transport = _discovery_transport(jwks)
+    real_start = oidc_mod.start_login
+
+    async def start_with_transport(settings, response, **kwargs):
+        return await real_start(settings, response, transport=transport, **kwargs)
+
+    monkeypatch.setattr(
+        "routes.auth.start_login", start_with_transport, raising=False
+    )
     response = oidc_client.get("/api/auth/oidc/login", follow_redirects=False)
     assert response.status_code != 401
-    assert response.status_code in (302, 404, 405)
+    assert response.status_code == 302
+
+
+# ---------------------------------------------------------------------------
+# Plan 37-03: login/callback routes, resolve/JIT/bootstrap
+# ---------------------------------------------------------------------------
+
+
+def test_oidc_routes_404_when_not_oidc_mode(client):
+    """OIDC routes return 404 when auth_mode is not oidc."""
+    assert client.get("/api/auth/oidc/login", follow_redirects=False).status_code == 404
+    assert (
+        client.get("/api/auth/oidc/callback", follow_redirects=False).status_code == 404
+    )
+
+
+def test_oidc_login_redirect(oidc_client, monkeypatch):
+    """GET /api/auth/oidc/login 302s to IdP with PKCE and sets ff3lantern_oidc."""
+    from auth import oidc as oidc_mod
+    from auth.oidc import OIDC_TX_COOKIE_NAME
+
+    private_pem, jwks = _rsa_keypair()
+    del private_pem
+    transport = _discovery_transport(jwks)
+    real_start = oidc_mod.start_login
+
+    async def start_with_transport(settings, response, **kwargs):
+        return await real_start(settings, response, transport=transport, **kwargs)
+
+    monkeypatch.setattr(
+        "routes.auth.start_login", start_with_transport, raising=False
+    )
+
+    response = oidc_client.get("/api/auth/oidc/login", follow_redirects=False)
+    assert response.status_code == 302
+    location = response.headers["location"]
+    parsed = urlparse(location)
+    assert parsed.netloc == "idp.test"
+    assert parsed.path == "/auth"
+    qs = parse_qs(parsed.query)
+    assert qs["code_challenge_method"] == ["S256"]
+    assert "code_challenge" in qs
+    assert OIDC_TX_COOKIE_NAME in response.cookies
+
+
+def _patch_complete_login(monkeypatch, claims: dict):
+    async def fake_complete_login(*_args, **_kwargs):
+        return claims
+
+    monkeypatch.setattr(
+        "routes.auth.complete_login", fake_complete_login, raising=False
+    )
+
+
+async def _await_oidc_roles() -> None:
+    """Seed admin/viewer/member roles without waiting for TestClient lifespan."""
+    from auth.bootstrap import ensure_local_auth_ready
+    from auth.config import load_auth_settings
+
+    await ensure_local_auth_ready(load_auth_settings())
+
+
+def test_oidc_callback_issues_cookies(oidc_client, monkeypatch):
+    """Successful callback issues access+refresh cookies and redirects to /."""
+    import asyncio
+
+    from auth.cookies import ACCESS_COOKIE_NAME, REFRESH_COOKIE_NAME
+    from sidecar_db import get_role_by_slug, init_db, insert_user
+
+    async def seed():
+        await init_db()
+        await _await_oidc_roles()
+        role = await get_role_by_slug("viewer")
+        assert role is not None
+        await insert_user(
+            {
+                "username": "bound-user",
+                "email": "bound@example.com",
+                "oidc_sub": "sub-bound-1",
+                "role_id": int(role["id"]),
+                "enabled": 1,
+                "must_change_password": 0,
+                "password_hash": None,
+            }
+        )
+
+    asyncio.run(seed())
+    _patch_complete_login(
+        monkeypatch,
+        {"sub": "sub-bound-1", "email": "bound@example.com"},
+    )
+
+    response = oidc_client.get(
+        "/api/auth/oidc/callback?code=x&state=s",
+        follow_redirects=False,
+    )
+    assert response.status_code == 302
+    assert response.headers["location"] == "/"
+    assert ACCESS_COOKIE_NAME in response.cookies
+    assert REFRESH_COOKIE_NAME in response.cookies
+
+
+def test_oidc_jit_viewer(oidc_client, monkeypatch):
+    """Unknown user + auto_provision creates viewer and logs oidc_jit_provision."""
+    import asyncio
+    import json
+
+    import aiosqlite
+    from auth.cookies import ACCESS_COOKIE_NAME
+    from sidecar_db import get_db_path, get_role, get_user_by_oidc_sub, init_db
+
+    async def seed():
+        await init_db()
+        await _await_oidc_roles()
+
+    asyncio.run(seed())
+    _patch_complete_login(
+        monkeypatch,
+        {"sub": "sub-jit-1", "email": "jit.user@example.com"},
+    )
+
+    response = oidc_client.get(
+        "/api/auth/oidc/callback?code=x&state=s",
+        follow_redirects=False,
+    )
+    assert response.status_code == 302
+    assert response.headers["location"] == "/"
+    assert ACCESS_COOKIE_NAME in response.cookies
+
+    async def assert_user_and_log():
+        user = await get_user_by_oidc_sub("sub-jit-1")
+        assert user is not None
+        assert user["email"] == "jit.user@example.com"
+        assert user["username"] == "jit.user@example.com"
+        role = await get_role(int(user["role_id"]))
+        assert role is not None
+        assert role["slug"] == "viewer"
+        async with aiosqlite.connect(get_db_path()) as db:
+            db.row_factory = aiosqlite.Row
+            cursor = await db.execute(
+                "SELECT detail_json FROM lantern_access_log "
+                "WHERE event_type = ? ORDER BY id DESC LIMIT 1",
+                ("oidc_jit_provision",),
+            )
+            row = await cursor.fetchone()
+        assert row is not None
+        detail = json.loads(row["detail_json"] or "{}")
+        assert detail.get("email") == "jit.user@example.com"
+        assert detail.get("oidc_sub") == "sub-jit-1"
+
+    asyncio.run(assert_user_and_log())
+
+
+def test_oidc_auto_provision_off_403(oidc_client, monkeypatch):
+    """Unknown user with auto-provision off denies without session cookies."""
+    import asyncio
+    from dataclasses import replace
+
+    from auth.config import load_auth_settings
+    from auth.cookies import ACCESS_COOKIE_NAME, REFRESH_COOKIE_NAME
+    from sidecar_db import init_db
+
+    settings = replace(load_auth_settings(), oidc_auto_provision=False)
+    monkeypatch.setattr("routes.auth.load_auth_settings", lambda: settings)
+
+    async def seed():
+        await init_db()
+        await _await_oidc_roles()
+
+    asyncio.run(seed())
+    _patch_complete_login(
+        monkeypatch,
+        {"sub": "sub-denied-1", "email": "denied@example.com"},
+    )
+
+    response = oidc_client.get(
+        "/api/auth/oidc/callback?code=x&state=s",
+        follow_redirects=False,
+    )
+    # Prefer browser redirect; 403 also acceptable per plan
+    assert response.status_code in (302, 403)
+    if response.status_code == 302:
+        assert "error=oidc" in response.headers["location"]
+    assert ACCESS_COOKIE_NAME not in response.cookies
+    assert REFRESH_COOKIE_NAME not in response.cookies
+
+
+def test_oidc_bootstrap_admin_email(oidc_client, monkeypatch):
+    """Bootstrap admin email promotes to system admin when no admins exist."""
+    import asyncio
+    from dataclasses import replace
+
+    from auth.config import load_auth_settings
+    from auth.cookies import ACCESS_COOKIE_NAME
+    from sidecar_db import get_role, get_user_by_oidc_sub, init_db
+
+    settings = replace(
+        load_auth_settings(),
+        bootstrap_admin_email="admin@example.com",
+    )
+    monkeypatch.setattr("routes.auth.load_auth_settings", lambda: settings)
+
+    async def seed():
+        await init_db()
+        await _await_oidc_roles()
+
+    asyncio.run(seed())
+    _patch_complete_login(
+        monkeypatch,
+        {"sub": "sub-admin-1", "email": "admin@example.com"},
+    )
+
+    response = oidc_client.get(
+        "/api/auth/oidc/callback?code=x&state=s",
+        follow_redirects=False,
+    )
+    assert response.status_code == 302
+    assert response.headers["location"] == "/"
+    assert ACCESS_COOKIE_NAME in response.cookies
+
+    async def assert_admin():
+        user = await get_user_by_oidc_sub("sub-admin-1")
+        assert user is not None
+        role = await get_role(int(user["role_id"]))
+        assert role is not None
+        assert role["slug"] == "admin"
+        assert role["is_system"] == 1
+
+    asyncio.run(assert_admin())
