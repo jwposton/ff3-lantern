@@ -28,12 +28,44 @@ async def append_login_success(request: Request, user_id: int) -> None:
     )
 
 
-async def append_login_failed(request: Request, username: str) -> None:
+async def append_login_failed(
+    request: Request,
+    username: str,
+    *,
+    email: str | None = None,
+    oidc_sub: str | None = None,
+) -> None:
+    detail: dict[str, str] = {"username": username}
+    if email is not None:
+        detail["email"] = email
+    if oidc_sub is not None:
+        detail["oidc_sub"] = oidc_sub
     await insert_access_log(
         "login_failed",
         ip_address=_client_ip(request),
         user_agent=_user_agent(request),
-        detail_json=json.dumps({"username": username}),
+        detail_json=json.dumps(detail),
+    )
+
+
+async def append_oidc_jit_provision(
+    request: Request,
+    user_id: int,
+    *,
+    email: str | None = None,
+    oidc_sub: str | None = None,
+) -> None:
+    detail: dict[str, str] = {}
+    if email is not None:
+        detail["email"] = email
+    if oidc_sub is not None:
+        detail["oidc_sub"] = oidc_sub
+    await insert_access_log(
+        "oidc_jit_provision",
+        user_id=user_id,
+        ip_address=_client_ip(request),
+        user_agent=_user_agent(request),
+        detail_json=json.dumps(detail) if detail else None,
     )
 
 
