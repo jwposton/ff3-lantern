@@ -135,10 +135,13 @@ __all__ = [
     "count_roles",
     "get_user",
     "get_user_by_username",
+    "get_user_by_email",
+    "get_user_by_oidc_sub",
     "get_user_with_role",
     "list_users",
     "insert_user",
     "update_user",
+    "bind_oidc_sub",
     "update_user_last_login",
     "count_enabled_system_admins",
     "list_roles",
@@ -2683,6 +2686,55 @@ async def get_user_by_username(username: str) -> dict[str, Any] | None:
         return _row_to_user(row) if row else None
 
 
+async def get_user_by_oidc_sub(sub: str) -> dict[str, Any] | None:
+    await init_db()
+    async with aiosqlite.connect(get_db_path()) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            """
+            SELECT id, username, email, password_hash, oidc_sub, display_name,
+                   role_id, enabled, must_change_password, created_at, last_login_at
+            FROM lantern_users
+            WHERE oidc_sub = ?
+            """,
+            (sub,),
+        )
+        row = await cursor.fetchone()
+        return _row_to_user(row) if row else None
+
+
+async def get_user_by_email(email: str) -> dict[str, Any] | None:
+    await init_db()
+    async with aiosqlite.connect(get_db_path()) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            """
+            SELECT id, username, email, password_hash, oidc_sub, display_name,
+                   role_id, enabled, must_change_password, created_at, last_login_at
+            FROM lantern_users
+            WHERE LOWER(email) = LOWER(?)
+            """,
+            (email,),
+        )
+        row = await cursor.fetchone()
+        return _row_to_user(row) if row else None
+
+
+async def bind_oidc_sub(user_id: int, sub: str) -> None:
+    await init_db()
+    async with aiosqlite.connect(get_db_path()) as db:
+        try:
+            await db.execute(
+                "UPDATE lantern_users SET oidc_sub = ? WHERE id = ?",
+                (sub, user_id),
+            )
+            await db.commit()
+        except aiosqlite.IntegrityError as exc:
+            raise ConflictError(
+                f"oidc_sub already bound: {sub!r}"
+            ) from exc
+
+
 def _row_to_user_with_role(row: aiosqlite.Row) -> dict[str, Any]:
     user = _row_to_user(row)
     user["role_name"] = row["role_name"]
@@ -2767,7 +2819,7 @@ async def insert_user(data: dict[str, Any]) -> int:
 
 async def update_user(user_id: int, fields: dict[str, Any]) -> None:
     await init_db()
-    allowed = ("enabled", "role_id", "display_name")
+    allowed = ("enabled", "role_id", "display_name", "oidc_sub", "email")
     updates: dict[str, Any] = {}
     for key in allowed:
         if key not in fields:
