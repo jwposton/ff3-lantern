@@ -8,6 +8,19 @@ from fastapi import Request
 
 from sidecar_db import insert_access_log
 
+ACCESS_LOG_EVENTS = frozenset(
+    {
+        "login_success",
+        "login_failed",
+        "logout",
+        "refresh_success",
+        "refresh_reuse",
+        "oidc_jit_provision",
+        "permission_denied",
+        "user_admin_action",
+    }
+)
+
 
 def _client_ip(request: Request) -> str | None:
     if request.client is not None:
@@ -75,6 +88,69 @@ async def append_logout(request: Request, user_id: int) -> None:
         user_id=user_id,
         ip_address=_client_ip(request),
         user_agent=_user_agent(request),
+    )
+
+
+async def append_refresh_success(
+    request: Request,
+    user_id: int,
+    *,
+    session_id: int | None = None,
+) -> None:
+    detail: dict[str, int] = {}
+    if session_id is not None:
+        detail["session_id"] = session_id
+    await insert_access_log(
+        "refresh_success",
+        user_id=user_id,
+        ip_address=_client_ip(request),
+        user_agent=_user_agent(request),
+        detail_json=json.dumps(detail) if detail else None,
+    )
+
+
+async def append_refresh_reuse(
+    request: Request,
+    user_id: int | None,
+    *,
+    session_id: int | None = None,
+) -> None:
+    detail: dict[str, int | str] = {"reason": "reuse"}
+    if session_id is not None:
+        detail["session_id"] = session_id
+    await insert_access_log(
+        "refresh_reuse",
+        user_id=user_id,
+        ip_address=_client_ip(request),
+        user_agent=_user_agent(request),
+        detail_json=json.dumps(detail),
+    )
+
+
+async def append_user_admin_action(
+    request: Request,
+    *,
+    actor_user_id: int,
+    target_user_id: int,
+    action: str,
+    role_id: int | None = None,
+    enabled: bool | None = None,
+) -> None:
+    detail: dict[str, int | str | bool] = {
+        "action": action,
+        "target_user_id": target_user_id,
+    }
+    if role_id is not None:
+        detail["role_id"] = role_id
+    if enabled is not None:
+        detail["enabled"] = enabled
+    await insert_access_log(
+        "user_admin_action",
+        user_id=target_user_id,
+        actor_user_id=actor_user_id,
+        ip_address=_client_ip(request),
+        user_agent=_user_agent(request),
+        detail_json=json.dumps(detail),
     )
 
 

@@ -14,7 +14,7 @@ import hmac
 import json
 import os
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -31,6 +31,12 @@ class ConflictError(Exception):
 class ReuseDetected(Exception):
     """Refresh token reuse after revocation (D-08)."""
 
+    def __init__(
+        self, message: str = "refresh token reuse", *, user_id: int | None = None
+    ) -> None:
+        super().__init__(message)
+        self.user_id = user_id
+
 
 class InvalidRefreshToken(Exception):
     """Refresh token missing, expired, or unknown."""
@@ -40,6 +46,7 @@ class InvalidRefreshToken(Exception):
 class SessionPairIds:
     refresh_id: int
     session_id: int
+    user_id: int
 
 
 DURABLE_TABLES: tuple[str, ...] = (
@@ -584,6 +591,18 @@ async def init_db() -> None:
                 """,
                 (json.dumps(DEFAULT_DISCOVER_IGNORED_CATEGORIES),),
             )
+        await db.execute(
+            """
+            CREATE INDEX IF NOT EXISTS ix_lantern_access_log_occurred_at
+            ON lantern_access_log(occurred_at)
+            """
+        )
+        await db.execute(
+            """
+            CREATE INDEX IF NOT EXISTS ix_lantern_access_log_user_occurred
+            ON lantern_access_log(user_id, occurred_at)
+            """
+        )
         await db.commit()
 
 
@@ -2499,7 +2518,9 @@ async def create_session_pair_conn(
         (access_hash, user_id, refresh_id, access_expires_at, created_at),
     )
     session_id = int(session_cursor.lastrowid)
-    return SessionPairIds(refresh_id=refresh_id, session_id=session_id)
+    return SessionPairIds(
+        refresh_id=refresh_id, session_id=session_id, user_id=user_id
+    )
 
 
 async def validate_access_token_conn(
@@ -2529,10 +2550,11 @@ async def rotate_refresh_conn(
     if refresh is None:
         raise InvalidRefreshToken("unknown refresh token")
     if refresh["revoked_at"] is not None:
+        reuse_user_id = int(refresh["user_id"])
         await revoke_all_user_sessions_conn(
-            db, user_id=int(refresh["user_id"]), revoked_at=created_at
+            db, user_id=reuse_user_id, revoked_at=created_at
         )
-        raise ReuseDetected("refresh token reuse")
+        raise ReuseDetected("refresh token reuse", user_id=reuse_user_id)
     if refresh["expires_at"] <= now:
         await revoke_refresh_token_conn(
             db, refresh_id=int(refresh["id"]), revoked_at=created_at
@@ -2577,7 +2599,9 @@ async def rotate_refresh_conn(
         (new_access_hash, user_id, new_refresh_id, access_expires_at, created_at),
     )
     session_id = int(new_session_cursor.lastrowid)
-    return SessionPairIds(refresh_id=new_refresh_id, session_id=session_id)
+    return SessionPairIds(
+        refresh_id=new_refresh_id, session_id=session_id, user_id=user_id
+    )
 
 
 def _row_to_user(row: aiosqlite.Row) -> dict[str, Any]:
@@ -2886,6 +2910,13 @@ async def update_user_last_login(user_id: int) -> None:
         await db.commit()
 
 
+def _access_log_retention_days() -> int:
+    # Imported lazily so auth.config never imports sidecar_db.
+    from auth.config import load_auth_settings
+
+    return load_auth_settings().access_log_retention_days
+
+
 async def insert_access_log(
     event_type: str,
     *,
@@ -2897,6 +2928,9 @@ async def insert_access_log(
 ) -> None:
     await init_db()
     log_id = await allocate_next_id("lantern_access_log")
+    occurred_at = _utc_now()
+    retention_days = _access_log_retention_days()
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).isoformat()
     async with aiosqlite.connect(get_db_path()) as db:
         await db.execute(
             """
@@ -2908,7 +2942,7 @@ async def insert_access_log(
             """,
             (
                 log_id,
-                _utc_now(),
+                occurred_at,
                 event_type,
                 user_id,
                 actor_user_id,
@@ -2917,6 +2951,14 @@ async def insert_access_log(
                 detail_json,
             ),
         )
+        if retention_days > 0:
+            await db.execute(
+                """
+                DELETE FROM lantern_access_log
+                WHERE datetime(occurred_at) < datetime(?)
+                """,
+                (cutoff,),
+            )
         await db.commit()
 
 

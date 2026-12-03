@@ -11,6 +11,7 @@ logger = logging.getLogger("uvicorn.error")
 _VALID_MODES = frozenset({"none", "local", "oidc"})
 _DEFAULT_OIDC_SCOPES = "openid email profile"
 _DEFAULT_OIDC_ROLE_SLUG = "viewer"
+_DEFAULT_ACCESS_LOG_RETENTION_DAYS = 90
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +28,7 @@ class AuthSettings:
     oidc_scopes: str = _DEFAULT_OIDC_SCOPES
     oidc_auto_provision: bool = True
     oidc_default_role_slug: str = _DEFAULT_OIDC_ROLE_SLUG
+    access_log_retention_days: int = _DEFAULT_ACCESS_LOG_RETENTION_DAYS
 
     @property
     def secured(self) -> bool:
@@ -43,6 +45,25 @@ def _parse_bool_env(name: str, *, default: bool = False) -> bool:
     if not raw:
         return default
     return raw in ("1", "true", "yes")
+
+
+def _parse_access_log_retention_days() -> int:
+    """Positive day count; invalid values warn and fall back to 90."""
+    raw = os.environ.get("FF3LANTERN_ACCESS_LOG_RETENTION_DAYS")
+    if raw is None or not raw.strip():
+        return _DEFAULT_ACCESS_LOG_RETENTION_DAYS
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        value = 0
+    if value <= 0:
+        logger.warning(
+            "Invalid FF3LANTERN_ACCESS_LOG_RETENTION_DAYS=%r — using %s",
+            raw,
+            _DEFAULT_ACCESS_LOG_RETENTION_DAYS,
+        )
+        return _DEFAULT_ACCESS_LOG_RETENTION_DAYS
+    return value
 
 
 def load_auth_settings() -> AuthSettings:
@@ -77,6 +98,7 @@ def load_auth_settings() -> AuthSettings:
             "FF3LANTERN_OIDC_AUTO_PROVISION", default=True
         ),
         oidc_default_role_slug=oidc_default_role_slug,
+        access_log_retention_days=_parse_access_log_retention_days(),
     )
 
     if settings.auth_mode == "oidc":

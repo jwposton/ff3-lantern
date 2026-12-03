@@ -24,6 +24,12 @@ from sidecar_db import (
 class ReuseDetected(Exception):
     """Refresh token was presented after revocation (D-08)."""
 
+    def __init__(
+        self, message: str = "refresh token reuse", *, user_id: int | None = None
+    ) -> None:
+        super().__init__(message)
+        self.user_id = user_id
+
 
 class InvalidRefreshToken(Exception):
     """Refresh token missing, expired, or unknown."""
@@ -47,6 +53,7 @@ class SessionPair:
     refresh: str
     refresh_id: int
     session_id: int
+    user_id: int
 
 
 async def create_session_pair(user_id: int) -> SessionPair:
@@ -73,6 +80,7 @@ async def create_session_pair(user_id: int) -> SessionPair:
         refresh=raw_refresh,
         refresh_id=result.refresh_id,
         session_id=result.session_id,
+        user_id=result.user_id,
     )
 
 
@@ -107,7 +115,9 @@ async def rotate_refresh(raw_refresh: str) -> SessionPair:
             )
         except sidecar_db.ReuseDetected as exc:
             await db.commit()
-            raise ReuseDetected(str(exc)) from exc
+            raise ReuseDetected(
+                str(exc), user_id=getattr(exc, "user_id", None)
+            ) from exc
         except sidecar_db.InvalidRefreshToken as exc:
             await db.commit()
             raise InvalidRefreshToken(str(exc)) from exc
@@ -117,6 +127,7 @@ async def rotate_refresh(raw_refresh: str) -> SessionPair:
         refresh=raw_new_refresh,
         refresh_id=result.refresh_id,
         session_id=result.session_id,
+        user_id=result.user_id,
     )
 
 

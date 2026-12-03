@@ -10,6 +10,8 @@ from auth.access_log import (
     append_login_success,
     append_logout,
     append_oidc_jit_provision,
+    append_refresh_reuse,
+    append_refresh_success,
 )
 from auth.config import load_auth_settings
 from auth.cookies import (
@@ -217,8 +219,14 @@ async def refresh_session(request: Request) -> JSONResponse:
         raise HTTPException(status_code=401, detail="Not authenticated")
     try:
         pair = await rotate_refresh(refresh_token)
-    except (ReuseDetected, InvalidRefreshToken):
+    except ReuseDetected as exc:
+        await append_refresh_reuse(request, getattr(exc, "user_id", None))
         raise HTTPException(status_code=401, detail="Not authenticated") from None
+    except InvalidRefreshToken:
+        raise HTTPException(status_code=401, detail="Not authenticated") from None
+    await append_refresh_success(
+        request, pair.user_id, session_id=pair.session_id
+    )
     settings = load_auth_settings()
     response = JSONResponse({"ok": True})
     attach_session_cookies(

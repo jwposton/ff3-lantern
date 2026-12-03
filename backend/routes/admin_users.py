@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from auth.access_log import append_user_admin_action
 from auth.dependencies import AdminUserId
 from auth.passwords import hash_password, validate_password_length
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 import sidecar_db
@@ -75,6 +76,7 @@ async def list_users_route(_admin_user_id: AdminUserId) -> dict[str, list[dict[s
 @router.post("/admin/users", status_code=201)
 async def create_user_route(
     body: UserCreateBody,
+    request: Request,
     _admin_user_id: AdminUserId,
 ) -> dict[str, Any]:
     username = body.username.strip()
@@ -107,6 +109,13 @@ async def create_user_route(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     user = await sidecar_db.get_user_with_role(user_id)
     assert user is not None
+    await append_user_admin_action(
+        request,
+        actor_user_id=_admin_user_id,
+        target_user_id=user_id,
+        action="created",
+        role_id=body.role_id,
+    )
     return _public_user(user)
 
 
@@ -125,6 +134,7 @@ async def get_user_route(
 async def patch_user_route(
     user_id: int,
     body: UserPatchBody,
+    request: Request,
     _admin_user_id: AdminUserId,
 ) -> dict[str, Any]:
     user = await sidecar_db.get_user(user_id)
@@ -146,6 +156,15 @@ async def patch_user_route(
             await sidecar_db.update_user(user_id, fields)
         except sidecar_db.ConflictError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if body.enabled is not None or body.role_id is not None:
+            await append_user_admin_action(
+                request,
+                actor_user_id=_admin_user_id,
+                target_user_id=user_id,
+                action="updated",
+                role_id=body.role_id,
+                enabled=body.enabled,
+            )
     updated = await sidecar_db.get_user_with_role(user_id)
     assert updated is not None
     return _public_user(updated)
@@ -155,6 +174,7 @@ async def patch_user_route(
 async def reset_password_route(
     user_id: int,
     body: ResetPasswordBody,
+    request: Request,
     _admin_user_id: AdminUserId,
 ) -> dict[str, bool]:
     user = await sidecar_db.get_user(user_id)
@@ -166,4 +186,10 @@ async def reset_password_route(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     password_hash = hash_password(body.new_password)
     await sidecar_db.update_user_password(user_id, password_hash, must_change_password=1)
+    await append_user_admin_action(
+        request,
+        actor_user_id=_admin_user_id,
+        target_user_id=user_id,
+        action="reset",
+    )
     return {"ok": True}
