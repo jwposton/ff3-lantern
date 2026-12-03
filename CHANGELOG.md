@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Access log API** — system admins can list auth and user-admin events with user, event, and date filters and pagination; rows older than `FF3LANTERN_ACCESS_LOG_RETENTION_DAYS` (default 90) are pruned (#140)
 - **OIDC Authorization Code + PKCE** — env-only Authelia-compatible SSO (`OIDC_*` / `FF3LANTERN_AUTH_MODE=oidc`); login and callback issue session cookies; JIT Viewer provision when auto-provision is on; optional bootstrap admin email promotes the first matching login when no system admins exist (#99, #137)
 - **Route guards and access denied** — protected routes redirect unauthenticated users to `/login` with `returnTo`; forbidden routes show an in-shell Access denied page; nav RBAC filtering follows backend resource permissions when auth is enabled (#99, #135)
 - **Insecure badge** — sidebar warning when auth is disabled links to About authentication instructions; nav items hidden at permission `none`; sidebar footer shows display name and Log out when secured (#99, #136)

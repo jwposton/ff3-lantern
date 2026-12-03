@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import logging
 from datetime import datetime, timedelta, timezone
@@ -9,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 import aiosqlite
 import pytest
 from auth.cookies import REFRESH_COOKIE_NAME
+from fastapi.testclient import TestClient
 from sidecar_db import get_db_path, get_user_by_username, init_db
 from starlette.requests import Request
 
@@ -190,3 +192,133 @@ async def test_user_create_writes_admin_action_without_secrets(admin_client):
     lowered = detail.lower()
     for secret in ("password", "hash", "token", password):
         assert secret not in lowered
+
+
+async def _insert_logs(rows: list[tuple]) -> None:
+    await init_db()
+    async with aiosqlite.connect(get_db_path()) as db:
+        await db.executemany(
+            """
+            INSERT INTO lantern_access_log (
+              id, occurred_at, event_type, user_id, actor_user_id,
+              ip_address, user_agent, detail_json
+            )
+            VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)
+            """,
+            rows,
+        )
+        await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_admin_get_envelope_newest_first(admin_client):
+    await _insert_logs(
+        [
+            (10, "2024-06-01T00:00:00+00:00", "login_success", 1, None, None),
+            (11, "2024-06-03T00:00:00+00:00", "logout", 1, None, None),
+            (12, "2024-06-03T00:00:00+00:00", "login_failed", 2, None, None),
+        ]
+    )
+    with admin_client:
+        response = admin_client.get("/api/admin/access-log")
+        page = admin_client.get("/api/admin/access-log?limit=1&offset=0")
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {"data", "total", "limit", "offset"}
+    assert body["limit"] == 50
+    assert body["offset"] == 0
+    assert body["total"] == 3
+    assert [row["id"] for row in body["data"]] == [12, 11, 10]
+    assert page.status_code == 200
+    paged = page.json()
+    assert paged["total"] == 3
+    assert len(paged["data"]) == 1
+    assert paged["data"][0]["id"] == 12
+    assert paged["limit"] == 1
+    assert paged["offset"] == 0
+
+
+@pytest.mark.asyncio
+async def test_admin_get_filters_event_user_and_dates(admin_client):
+    await _insert_logs(
+        [
+            (20, "2020-01-15T12:00:00+00:00", "login_success", 7, None, None),
+            (
+                21,
+                "2020-01-16T12:00:00+00:00",
+                "user_admin_action",
+                8,
+                7,
+                None,
+            ),
+            (22, "2020-01-16T23:30:00+00:00", "logout", 9, None, None),
+            (23, "2020-01-17T00:30:00+00:00", "logout", 7, None, None),
+        ]
+    )
+    with admin_client:
+        by_event = admin_client.get("/api/admin/access-log?event=logout")
+        by_user = admin_client.get("/api/admin/access-log?user=7")
+        by_date = admin_client.get(
+            "/api/admin/access-log?date_from=2020-01-16&date_to=2020-01-16"
+        )
+    assert by_event.status_code == 200
+    assert [row["id"] for row in by_event.json()["data"]] == [23, 22]
+    assert by_user.status_code == 200
+    assert {row["id"] for row in by_user.json()["data"]} == {20, 21, 23}
+    assert by_date.status_code == 200
+    assert {row["id"] for row in by_date.json()["data"]} == {21, 22}
+
+
+@pytest.mark.asyncio
+async def test_admin_get_rejects_bad_filters(admin_client):
+    with admin_client:
+        unknown = admin_client.get(
+            "/api/admin/access-log",
+            params={"event": "login_success' OR 1=1"},
+        )
+        bad_date = admin_client.get(
+            "/api/admin/access-log", params={"date_from": "01-16-2020"}
+        )
+        bad_limit = admin_client.get("/api/admin/access-log", params={"limit": 201})
+    assert unknown.status_code == 422
+    assert bad_date.status_code == 422
+    assert "YYYY-MM-DD" in bad_date.json()["detail"]
+    assert bad_limit.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_admin_get_returns_stored_detail_text(admin_client):
+    stored = '{"password":"secret-value"}'
+    await _insert_logs(
+        [
+            (30, "2024-01-01T00:00:00+00:00", "login_failed", 1, None, stored),
+        ]
+    )
+    with admin_client:
+        response = admin_client.get("/api/admin/access-log")
+    assert response.status_code == 200
+    row = response.json()["data"][0]
+    assert row["detail_json"] == stored
+    assert isinstance(row["detail_json"], str)
+
+
+def test_viewer_access_log_forbidden(viewer_client):
+    response = viewer_client.get("/api/admin/access-log")
+    assert response.status_code == 403
+
+
+def test_none_mode_access_log_is_401_without_query(monkeypatch, tmp_path):
+    monkeypatch.setenv("FF3LANTERN_AUTH_MODE", "none")
+    monkeypatch.setenv("FF3LANTERN_DATA_DIR", str(tmp_path))
+    import main
+    import sidecar_db
+
+    importlib.reload(main)
+
+    def boom(*_args, **_kwargs):
+        raise AssertionError("list_access_log must not be called")
+
+    monkeypatch.setattr(sidecar_db, "list_access_log", boom)
+    with TestClient(main.app) as client:
+        response = client.get("/api/admin/access-log")
+    assert response.status_code == 401

@@ -2962,6 +2962,68 @@ async def insert_access_log(
         await db.commit()
 
 
+def _access_log_row(row: aiosqlite.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "occurred_at": row["occurred_at"],
+        "event_type": row["event_type"],
+        "user_id": row["user_id"],
+        "actor_user_id": row["actor_user_id"],
+        "ip_address": row["ip_address"],
+        "user_agent": row["user_agent"],
+        "detail_json": row["detail_json"],
+    }
+
+
+async def list_access_log(
+    *,
+    user_id: int | None = None,
+    event_type: str | None = None,
+    occurred_from: str | None = None,
+    occurred_before: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[dict[str, Any]], int]:
+    """Return a newest-first page and the filtered row count."""
+    await init_db()
+    clauses: list[str] = []
+    params: list[Any] = []
+    if user_id is not None:
+        clauses.append("(user_id = ? OR actor_user_id = ?)")
+        params.extend([user_id, user_id])
+    if event_type is not None:
+        clauses.append("event_type = ?")
+        params.append(event_type)
+    if occurred_from is not None:
+        clauses.append("datetime(occurred_at) >= datetime(?)")
+        params.append(occurred_from)
+    if occurred_before is not None:
+        clauses.append("datetime(occurred_at) < datetime(?)")
+        params.append(occurred_before)
+    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    async with aiosqlite.connect(get_db_path()) as db:
+        db.row_factory = aiosqlite.Row
+        count_cursor = await db.execute(
+            f"SELECT COUNT(*) FROM lantern_access_log{where}",
+            params,
+        )
+        count_row = await count_cursor.fetchone()
+        total = int(count_row[0]) if count_row else 0
+        cursor = await db.execute(
+            f"""
+            SELECT id, occurred_at, event_type, user_id, actor_user_id,
+                   ip_address, user_agent, detail_json
+            FROM lantern_access_log
+            {where}
+            ORDER BY occurred_at DESC, id DESC
+            LIMIT ? OFFSET ?
+            """,
+            [*params, limit, offset],
+        )
+        rows = await cursor.fetchall()
+        return [_access_log_row(row) for row in rows], total
+
+
 async def update_user_password(
     user_id: int,
     password_hash: str,

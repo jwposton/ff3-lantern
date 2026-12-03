@@ -11,6 +11,7 @@ from auth.config import load_auth_settings
 from auth.bootstrap import ensure_local_auth_ready
 from auth.middleware import MustChangePasswordMiddleware, SessionAuthMiddleware
 from firefly_client import FireflyClient
+from routes.admin_access_log import router as admin_access_log_router
 from routes.admin_config import router as admin_config_router
 from routes.admin_roles import router as admin_roles_router
 from routes.admin_users import router as admin_users_router
@@ -57,6 +58,7 @@ app.include_router(cache_router, prefix="/api")
 app.include_router(admin_config_router, prefix="/api")
 app.include_router(admin_roles_router, prefix="/api")
 app.include_router(admin_users_router, prefix="/api")
+app.include_router(admin_access_log_router, prefix="/api")
 app.include_router(auth_router, prefix="/api")
 
 if auth_settings.auth_mode != "none":
