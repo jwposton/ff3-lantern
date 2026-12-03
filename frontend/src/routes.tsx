@@ -31,6 +31,7 @@ import { LiabilityDetailPage } from "@/pages/LiabilityDetailPage"
 import { BillDiscoverPage } from "@/pages/BillDiscoverPage"
 import { BillsDetailPage } from "@/pages/BillsDetailPage"
 import { ExternalLinksPage } from "@/pages/ExternalLinksPage"
+import { AdminAccessLogPage } from "@/pages/AdminAccessLogPage"
 import { AdminRolesPage } from "@/pages/AdminRolesPage"
 import { AdminUsersPage } from "@/pages/AdminUsersPage"
 import type { ReactElement } from "react"
@@ -174,6 +175,14 @@ export const router = createBrowserRouter([
         element: (
           <AdminGate>
             <AdminUsersPage />
+          </AdminGate>
+        ),
+      },
+      {
+        path: "manage/admin/access-log",
+        element: (
+          <AdminGate>
+            <AdminAccessLogPage />
           </AdminGate>
         ),
       },

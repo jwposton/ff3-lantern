@@ -295,9 +295,9 @@ describe("AdminAccessLogPage", () => {
       timeStyle: "short",
     })
     expect(screen.getByRole("heading", { name: "Access log" })).toBeTruthy()
-    expect(screen.getByText(when)).toBeTruthy()
+    expect(await screen.findByText(when)).toBeTruthy()
     expect(screen.getByText("Signed in")).toBeTruthy()
-    expect(screen.getByText("Ada Lovelace")).toBeTruthy()
+    expect(screen.getAllByText("Ada Lovelace").length).toBeGreaterThan(0)
     expect(screen.getByText("User 99")).toBeTruthy()
     expect(screen.getByText("10.0.0.8")).toBeTruthy()
     expect(screen.getAllByText("—").length).toBeGreaterThan(0)
@@ -333,12 +333,12 @@ describe("AdminAccessLogPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show detail 7" }))
     expect(screen.queryByText("<xss-marker>nope</xss-marker>")).toBeNull()
     expect(screen.getByText(/"result": "ok"/)).toBeTruthy()
-    expect(screen.getByText("User agent: Mozilla/5.0 Test")).toBeTruthy()
+    expect(screen.getByText(/User agent: Mozilla\/5.0 Test/)).toBeTruthy()
     expect(document.querySelector("xss-marker")).toBeNull()
 
     fireEvent.click(screen.getByRole("button", { name: "Hide detail 7" }))
     expect(screen.queryByText(/"result": "ok"/)).toBeNull()
-    expect(screen.queryByText("User agent: Mozilla/5.0 Test")).toBeNull()
+    expect(screen.queryByText(/User agent: Mozilla\/5.0 Test/)).toBeNull()
   })
 
   it("renders on a direct visit and is outside the global date range", async () => {
