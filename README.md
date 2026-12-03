@@ -60,6 +60,122 @@ Used by AI categorization and loan split features (v1.1+). See [Automations](#au
 | `FF3LANTERN_LOAN_SPLITS_SINCE` | No | — | Forward-only start date for loan split queue (`YYYY-MM-DD`) |
 | `FF3LANTERN_LOAN_TAG` | No | `loan-split` | Tag applied after loan split apply |
 
+## Authentication
+
+Auth mode is `none` (the default), `local`, or `oidc`. Settings are env-only and are read when the backend process starts, so changing `.env` does nothing until the backend container restarts. An invalid mode value stops the backend. Do not publish the API on the public internet. There is no screen for switching auth mode or editing OIDC settings.
+
+| Mode | Behavior |
+|------|----------|
+| `none` | No sign-in. The sidebar shows **Auth disabled**. Ordinary API routes stay on the trusted-network model. Admin HTTP returns 401. |
+| `local` | Username and password. Needs the bootstrap username and password when the user table is empty. |
+| `oidc` | Authorization Code plus PKCE against an external identity provider. |
+
+### Auth disabled badge
+
+Shown to every visitor while `GET /api/auth/config` reports `secured` false, which is auth mode `none`. It cannot be dismissed. Expanded sidebar text is **Auth disabled**, with a link whose words are **Enable authentication** and whose target is `/about#authentication`. The collapsed control is a shield button with aria-label **Auth disabled** and tooltip **Auth disabled — see About to enable authentication**. The badge is hidden when mode is `local` or `oidc`. About `#authentication` already tells the operator to set `FF3LANTERN_AUTH_MODE` to `local` or `oidc`, restart, and read `.env.example`.
+
+### Environment variables
+
+Copy the commented keys in `.env.example`. Only `FF3LANTERN_AUTH_MODE=none` is active in that file. The words `on` and `off` are not accepted boolean words.
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `FF3LANTERN_AUTH_MODE` | No | `none` | `none`, `local`, or `oidc`. Any other value stops the backend. |
+| `FF3LANTERN_COOKIE_SECURE` | No | `false` | `true` only for `1`, `true`, or `yes`, and only when the public URL is https. `false`, `0`, `no`, and empty stay false. |
+| `FF3LANTERN_BOOTSTRAP_ADMIN_USERNAME` | Local first boot, zero users | unset | Both this and the password are required, or startup exits. Ignored once any user exists. Not used to create an OIDC user. |
+| `FF3LANTERN_BOOTSTRAP_ADMIN_PASSWORD` | Local first boot, zero users | unset | At least 12 characters and at most 72 UTF-8 bytes, or startup exits. The created user must change it at first sign-in. |
+| `FF3LANTERN_BOOTSTRAP_ADMIN_EMAIL` | No | unset | OIDC promotion only. Case-insensitive match of the ID-token email. A missing value logs a warning and does not exit. |
+| `OIDC_ISSUER` | When mode is `oidc` | unset | IdP root URL. Trailing slash stripped. Not a discovery path. |
+| `OIDC_CLIENT_ID` | When mode is `oidc` | unset | Expected ID-token audience. |
+| `OIDC_CLIENT_SECRET` | When mode is `oidc` | unset | Plaintext shared secret. Do not paste an Authelia digest. |
+| `OIDC_REDIRECT_URI` | When mode is `oidc` | unset | Browser-visible callback. Exact string match, including scheme and host. |
+| `OIDC_SCOPES` | No | `openid email profile` | Keep `openid` and `email`. `profile` is requested and not read. |
+| `FF3LANTERN_OIDC_AUTO_PROVISION` | No | `true` when unset | `false`, `0`, or `no` refuses unknown users. |
+| `FF3LANTERN_OIDC_DEFAULT_ROLE_SLUG` | No | `viewer` | JIT role slug. The seeded slug is `viewer`, not the display name Viewer. |
+| `FF3LANTERN_ACCESS_LOG_RETENTION_DAYS` | No | `90` | Days to keep access-log rows. Invalid, blank, or non-positive values fall back to 90 and do not exit. |
+
+### Local sign-in
+
+1. Set `FF3LANTERN_AUTH_MODE=local`.
+2. Set both `FF3LANTERN_BOOTSTRAP_ADMIN_USERNAME` and `FF3LANTERN_BOOTSTRAP_ADMIN_PASSWORD` before the first start against an empty user table.
+3. Restart the backend.
+
+A missing pair, or a password outside 12 characters to 72 UTF-8 bytes, exits the process. The created user has `must_change_password` and is sent to `/change-password`. The pair is ignored once any user exists.
+
+Five failed attempts lock that username for 15 minutes. The counter is in memory, per username, and is not an environment variable.
+
+When the role table is empty, startup seeds system admin, Viewer (slug `viewer`), and Member (slug `member`).
+
+### OpenID Connect
+
+`OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, and `OIDC_REDIRECT_URI` are required together. Startup exits if any of them is missing.
+
+`OIDC_ISSUER` is the IdP root with a trailing slash stripped. Discovery is that issuer plus `/.well-known/openid-configuration`. The ID-token `iss` must equal the normalized issuer. For Authelia this is the site root, for example `https://auth.example.com`.
+
+`OIDC_CLIENT_ID` is the expected `aud`.
+
+`OIDC_CLIENT_SECRET` is the plaintext shared secret. It is sent as HTTP Basic (`client_secret_basic`) and also signs the short-lived `ff3lantern_oidc` cookie. Do not paste a digest that starts with a `pbkdf2` or `argon2` marker. Do not change the secret while a login is in flight.
+
+`OIDC_REDIRECT_URI` is sent verbatim and is case-sensitive. Behind the frontend proxy it is `https://<lantern-public-host>/api/auth/oidc/callback`. Direct to the backend port it is `http://<host>:18001/api/auth/oidc/callback`.
+
+Keep `openid` and `email` in `OIDC_SCOPES`. `profile` is requested and not read. Leaving `FF3LANTERN_OIDC_AUTO_PROVISION` unset means auto-provision is on. `false`, `0`, or `no` refuses unknown users. The JIT slug must be a real role slug. The default is `viewer`.
+
+The callback reads only `sub` and `email` from the ID token. It does not call UserInfo. It ignores groups, `name`, and `preferred_username`. A missing email or an unknown role slug redirects to `/login?error=oidc`. Match order is `oidc_sub`, then email, then just-in-time provision as `viewer` when auto-provision is on.
+
+`FF3LANTERN_BOOTSTRAP_ADMIN_EMAIL` promotes that login to the admin role only when no enabled system admin exists. Later logins do not re-promote. A missing value logs a warning and does not exit.
+
+Session cookies are `ff3lantern_access` (900 seconds), `ff3lantern_refresh` (604800 seconds), and `ff3lantern_oidc` (600 seconds). Each is HttpOnly, `SameSite=Lax`, and `Path=/`. `Secure` follows `FF3LANTERN_COOKIE_SECURE`. Put Authelia and Lantern on one parent site, for example `auth.example.com` and `lantern.example.com`, so the Lax transaction cookie is sent on the return from the IdP.
+
+The SSO control navigates to `/api/auth/oidc/login`. Success on `GET /api/auth/oidc/callback` redirects to `/`. Set `FF3LANTERN_COOKIE_SECURE=true` only for an https public URL. On plain http the browser drops Secure cookies and the next request is unauthenticated.
+
+### Authelia
+
+Example hosts only. Put these values in `.env`, then restart the backend. `OIDC_CLIENT_SECRET` is the plaintext shared secret, not the digest Authelia stores.
+
+```bash
+FF3LANTERN_AUTH_MODE=oidc
+FF3LANTERN_COOKIE_SECURE=true
+OIDC_ISSUER=https://auth.example.com
+OIDC_CLIENT_ID=ff3-lantern
+OIDC_CLIENT_SECRET=<plaintext shared secret>
+OIDC_REDIRECT_URI=https://lantern.example.com/api/auth/oidc/callback
+FF3LANTERN_BOOTSTRAP_ADMIN_EMAIL=you@example.com
+```
+
+Authelia `configuration.yml` fragment for a confidential authorization-code client:
+
+```yaml
+identity_providers:
+  oidc:
+    claims_policies:
+      ff3_lantern:
+        id_token: ['email']
+    clients:
+      - client_id: 'ff3-lantern'
+        client_name: 'FF3 Lantern'
+        # Digest of the plaintext secret stored in OIDC_CLIENT_SECRET.
+        # Generate it with Authelia's client-secret FAQ. Do not paste this digest into Lantern.
+        client_secret: '$pbkdf2-sha512$...'
+        public: false
+        # pkce_challenge_method S256 also turns PKCE on for this client.
+        pkce_challenge_method: 'S256'
+        token_endpoint_auth_method: 'client_secret_basic'
+        consent_mode: 'explicit'
+        redirect_uris:
+          - 'https://lantern.example.com/api/auth/oidc/callback'
+        scopes:
+          - 'openid'
+          - 'email'
+          - 'profile'
+        grant_types:
+          - 'authorization_code'
+        response_types:
+          - 'code'
+        claims_policy: 'ff3_lantern'
+```
+
+The redirect URI is one string. A host, scheme, or path change must be edited in both places. Do not set `sector_identifier_uri`. Do not grant `groups` or `offline_access`. Do not set `require_pushed_authorization_requests` to true. Explicit consent shows a first consent prompt. UserInfo is not called, and without `email` on the ID token a successful IdP login still ends at `/login?error=oidc`. Unknown users become `viewer` when auto-provision is on and the email claim is present. Pre-creating a user by email binds `sub` on first login.
+
 ## Automations
 
 FF3 Lantern **proposes** categorizations and loan splits; **you approve** every write. Firefly III remains the system of record — nothing is written without an explicit click in the Manage UI.
@@ -195,6 +311,8 @@ docker compose exec backend python scripts/import_lantern_config.py --input /dat
 | `GET` | `/api/admin/config/export` | File download (`Content-Disposition: attachment`) |
 | `POST` | `/api/admin/config/import` | Body: bundle JSON + `"confirm": false` (preview) or `"confirm": true` (write) |
 
+Those HTTP calls need a system-admin session cookie, which exists only after `local` or `oidc` is on.
+
 Example preview (replace host/port with your deployment):
 
 ```bash
@@ -212,9 +330,9 @@ jq '. + {"confirm": true}' lantern-config.json | \
     -d @-
 ```
 
-### Trusted network (no in-app auth yet)
+### Admin routes and the trusted network
 
-Admin config routes are **not** gated by in-app authentication in this release — the same trusted-network assumption as the rest of the API when `FF3LANTERN_AUTH_MODE=none`. Do not expose `/api/admin/config/*` to the public internet. In-app auth and RBAC (Phase 33) will protect these routes without changing their paths.
+Default `FF3LANTERN_AUTH_MODE=none` has no sign-in. The sidebar shows **Auth disabled**, linking to About `#authentication`. Ordinary API routes stay on the trusted-network model. Admin HTTP paths `/api/admin/config/*`, `/api/admin/roles/*`, `/api/admin/users/*`, and `/api/admin/access-log` return 401 in `none` because they require a system-admin session. While mode is `none`, use the CLI commands already in this section (`export_lantern_config.py` and `import_lantern_config.py`). When mode is `local` or `oidc`, those same paths require a signed-in system admin, and other routes use role permissions. Paths do not change. Still do not expose the API to the public internet. How to enable `local` or `oidc` is [Authentication](#authentication).
 
 There is no in-app upload/download UI for config bundles in this release; use the CLI or API above.
 
@@ -270,7 +388,7 @@ git remote set-url origin git@github.com:jwposton/ff3-lantern.git
 
 ## Behind a reverse proxy (nginx, SWAG, Caddy)
 
-The same images work behind an external reverse proxy with TLS and optional auth (e.g. Authelia).
+The same images work behind an external reverse proxy with TLS and optional auth (e.g. Authelia). This section is edge TLS and edge auth while Lantern mode can stay `none`. In-app OIDC is [Authentication](#authentication), which still shows the Auth disabled badge when mode is `none`.
 
 **Option A — path split at the edge (recommended when you already run SWAG/nginx):**
 
