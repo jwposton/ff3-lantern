@@ -176,6 +176,26 @@ identity_providers:
 
 The redirect URI is one string. A host, scheme, or path change must be edited in both places. Do not set `sector_identifier_uri`. Do not grant `groups` or `offline_access`. Do not set `require_pushed_authorization_requests` to true. Explicit consent shows a first consent prompt. UserInfo is not called, and without `email` on the ID token a successful IdP login still ends at `/login?error=oidc`. Unknown users become `viewer` when auto-provision is on and the email claim is present. Pre-creating a user by email binds `sub` on first login.
 
+## System logs
+
+System logs are the backend process log. The access log is a separate security audit in the sidecar database. They are different screens.
+
+| | Access log | System logs |
+|--|------------|-------------|
+| What it is | Sign-in, session, and admin actions | Backend logger output |
+| Where it lives | Sidecar table `lantern_access_log` | `{data}/logs/lantern-backend.log`, rotating |
+| Who can open it | System admin, and only when auth is on | System admin, and only when auth is on |
+| When auth is off | The screen says admin tools are off | The screen says admin tools are off. The API is not found. Use `docker compose logs backend` |
+
+The file is `{FF3LANTERN_DATA_DIR}/logs/lantern-backend.log`. In Docker that directory is on the `FF3LANTERN_DATA_PATH` mount (`/data/logs/lantern-backend.log` in the container). `docker compose logs backend` still shows stdout. The in-app viewer reads the rotating file, and it redacts bearer tokens and common secret assignments on the way out. The file on disk is not redacted.
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `FF3LANTERN_LOG_MAX_BYTES` | No | `10485760` | Rotate the live file after this many bytes. Invalid or non-positive values use the default. |
+| `FF3LANTERN_LOG_BACKUP_COUNT` | No | `5` | How many rotated files to keep (`lantern-backend.log.1` and so on). |
+
+Open **System logs** at `/manage/admin/logs` when auth is `local` or `oidc` and you are a system admin. Filter by level, search, turn on live tail, or download the last 1,000 lines. The nav item is not shown while auth is off, and it is not shown to other roles.
+
 ## Automations
 
 FF3 Lantern **proposes** categorizations and loan splits; **you approve** every write. Firefly III remains the system of record — nothing is written without an explicit click in the Manage UI.

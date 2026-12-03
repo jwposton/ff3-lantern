@@ -32,6 +32,7 @@ import { BillDiscoverPage } from "@/pages/BillDiscoverPage"
 import { BillsDetailPage } from "@/pages/BillsDetailPage"
 import { ExternalLinksPage } from "@/pages/ExternalLinksPage"
 import { AdminAccessLogPage } from "@/pages/AdminAccessLogPage"
+import { AdminSystemLogsPage } from "@/pages/AdminSystemLogsPage"
 import { AdminRolesPage } from "@/pages/AdminRolesPage"
 import { AdminUsersPage } from "@/pages/AdminUsersPage"
 import type { ReactElement } from "react"
@@ -183,6 +184,14 @@ export const router = createBrowserRouter([
         element: (
           <AdminGate>
             <AdminAccessLogPage />
+          </AdminGate>
+        ),
+      },
+      {
+        path: "manage/admin/logs",
+        element: (
+          <AdminGate>
+            <AdminSystemLogsPage />
           </AdminGate>
         ),
       },

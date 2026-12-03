@@ -1,6 +1,7 @@
 import {
   BarChart3,
   CreditCard,
+  FileText,
   Info,
   Landmark,
   LayoutDashboard,
@@ -305,6 +306,13 @@ const adminNavItems: Array<NavItem & { testId: string }> = [
     icon: ScrollText,
     end: true,
     testId: "admin-nav-access-log",
+  },
+  {
+    to: "/manage/admin/logs",
+    label: "System logs",
+    icon: FileText,
+    end: true,
+    testId: "admin-nav-system-logs",
   },
 ]
 

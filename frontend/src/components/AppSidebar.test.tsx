@@ -690,6 +690,7 @@ describe("AppSidebar auth", () => {
     })
     expect(screen.getByTestId("admin-nav-users")).toBeTruthy()
     expect(screen.getByTestId("admin-nav-access-log")).toBeTruthy()
+    expect(screen.getByTestId("admin-nav-system-logs")).toBeTruthy()
   })
 
   it("hides admin links when auth is not secured", async () => {
@@ -707,6 +708,7 @@ describe("AppSidebar auth", () => {
     expect(screen.queryByTestId("admin-nav-roles")).toBeNull()
     expect(screen.queryByTestId("admin-nav-users")).toBeNull()
     expect(screen.queryByTestId("admin-nav-access-log")).toBeNull()
+    expect(screen.queryByTestId("admin-nav-system-logs")).toBeNull()
   })
 
   it("hides admin links for a secured viewer", async () => {
@@ -724,6 +726,7 @@ describe("AppSidebar auth", () => {
     expect(screen.queryByTestId("admin-nav-roles")).toBeNull()
     expect(screen.queryByTestId("admin-nav-users")).toBeNull()
     expect(screen.queryByTestId("admin-nav-access-log")).toBeNull()
+    expect(screen.queryByTestId("admin-nav-system-logs")).toBeNull()
   })
 
   it("still shows Dashboard when dashboard permission is limited", async () => {

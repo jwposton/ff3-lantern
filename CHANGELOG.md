@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **System logs** — backend logs rotate under the data directory, and a system admin can filter, search, tail, and download them when authentication is on; the screen stays off and the API is hidden when auth is off (#143, #145, #146, #147)
 - **Authentication operator docs** — README and `.env.example` explain how to leave auth off or turn on local sign-in or OIDC, including bootstrap, the Auth disabled badge, access-log retention, and an Authelia reference setup (#144)
 - **Access log** — system admins can review sign-in and security events, filter them by user, event, and date, and page through the list, and when authentication is off the screen says admin tools are off and does not load the log (#141)
 - **Admin sidebar** — the Admin sidebar group lists Roles, Users, and Access log and is visible only when the instance is secured and the user is a system admin (#138)

@@ -22,6 +22,7 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
     volumes:
       # Host path: FF3LANTERN_DATA_PATH → /data (image sets FF3LANTERN_DATA_DIR=/data).
+      # Backend logs rotate at /data/logs/lantern-backend.log on this same mount.
       - ${FF3LANTERN_DATA_PATH:-./data}:/data
 
   frontend:
