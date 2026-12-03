@@ -305,7 +305,7 @@ describe("AdminAccessLogPage", () => {
     })
     expect(screen.getByRole("heading", { name: "Access log" })).toBeTruthy()
     expect(await screen.findByText(when)).toBeTruthy()
-    expect(screen.getByText("Signed in")).toBeTruthy()
+    expect(table.textContent).toContain("Signed in")
     expect(screen.getAllByText("Ada Lovelace").length).toBeGreaterThan(0)
     expect(screen.getByText("User 99")).toBeTruthy()
     expect(screen.getByText("10.0.0.8")).toBeTruthy()
@@ -476,8 +476,12 @@ describe("AdminAccessLogPage", () => {
     await screen.findByTestId("admin-access-log-table")
 
     expect(screen.getByText("Showing 1\u20132 of 80")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled()
-    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled()
+    expect((screen.getByRole("button", { name: "Previous" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    )
+    expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    )
 
     fireEvent.click(screen.getByRole("button", { name: "Next" }))
     await waitFor(() => {
@@ -485,7 +489,9 @@ describe("AdminAccessLogPage", () => {
       expect(lastLogUrl().searchParams.get("limit")).toBe("50")
     })
     expect(screen.getByText("Showing 51\u201352 of 80")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Previous" })).toBeEnabled()
+    expect((screen.getByRole("button", { name: "Previous" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    )
 
     fireEvent.click(screen.getByRole("button", { name: "Previous" }))
     await waitFor(() => {
@@ -498,7 +504,7 @@ describe("AdminAccessLogPage", () => {
     renderAccessLogPage()
     await screen.findByTestId("admin-access-log-table")
     expect(screen.getByText("Showing 1\u20132 of 2")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled()
+    expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it("shows the filtered empty state instead of the unfiltered copy", async () => {

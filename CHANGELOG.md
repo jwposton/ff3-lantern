@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Access log** — system admins can review sign-in and security events, and when authentication is off the screen says admin tools are off and does not load the log (#141)
+- **Access log** — system admins can review sign-in and security events, filter them by user, event, and date, and page through the list, and when authentication is off the screen says admin tools are off and does not load the log (#141)
 - **Admin sidebar** — the Admin sidebar group lists Roles, Users, and Access log and is visible only when the instance is secured and the user is a system admin (#138)
 - **Roles matrix** — system admins can create, edit, duplicate, and delete roles and set none, read, limited, or write per resource, including whether a limited role may mutate, and the system admin role stays read-only (#138)
 - **Users admin** — system admins can add users, assign one role, reset Lantern passwords, and disable or enable accounts, and the last system admin cannot be disabled (#139)
