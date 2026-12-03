@@ -32,6 +32,7 @@ import { BillDiscoverPage } from "@/pages/BillDiscoverPage"
 import { BillsDetailPage } from "@/pages/BillsDetailPage"
 import { ExternalLinksPage } from "@/pages/ExternalLinksPage"
 import { AdminRolesPage } from "@/pages/AdminRolesPage"
+import { AdminUsersPage } from "@/pages/AdminUsersPage"
 import type { ReactElement } from "react"
 
 function guard(resource: string, element: ReactElement) {
@@ -165,6 +166,14 @@ export const router = createBrowserRouter([
         element: (
           <AdminGate>
             <AdminRolesPage />
+          </AdminGate>
+        ),
+      },
+      {
+        path: "manage/admin/users",
+        element: (
+          <AdminGate>
+            <AdminUsersPage />
           </AdminGate>
         ),
       },

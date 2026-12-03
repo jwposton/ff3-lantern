@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Admin sidebar** — the Admin sidebar group lists Roles, Users, and Access log and is visible only when the instance is secured and the user is a system admin (#138)
 - **Roles matrix** — system admins can create, edit, duplicate, and delete roles and set none, read, limited, or write per resource, including whether a limited role may mutate, and the system admin role stays read-only (#138)
+- **Users admin** — system admins can add users, assign one role, reset Lantern passwords, and disable or enable accounts, and the last system admin cannot be disabled (#139)
 - **Access log API** — system admins can list auth and user-admin events with user, event, and date filters and pagination; rows older than `FF3LANTERN_ACCESS_LOG_RETENTION_DAYS` (default 90) are pruned (#140)
 - **OIDC Authorization Code + PKCE** — env-only Authelia-compatible SSO (`OIDC_*` / `FF3LANTERN_AUTH_MODE=oidc`); login and callback issue session cookies; JIT Viewer provision when auto-provision is on; optional bootstrap admin email promotes the first matching login when no system admins exist (#99, #137)
 - **Route guards and access denied** — protected routes redirect unauthenticated users to `/login` with `returnTo`; forbidden routes show an in-shell Access denied page; nav RBAC filtering follows backend resource permissions when auth is enabled (#99, #135)

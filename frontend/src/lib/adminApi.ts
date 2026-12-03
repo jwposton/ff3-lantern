@@ -110,3 +110,66 @@ export async function duplicateAdminRole(
   )
   return readJson<AdminRole>(res)
 }
+
+export type AdminUser = {
+  id: number
+  username: string
+  display_name: string | null
+  role_id: number
+  role_name: string
+  enabled: boolean
+  must_change_password: boolean
+  created_at: string
+  last_login_at: string | null
+}
+
+export type AdminUserCreateBody = {
+  username: string
+  password: string
+  role_id: number
+  display_name?: string
+}
+
+export type AdminUserPatchBody = {
+  enabled?: boolean
+  role_id?: number
+  display_name?: string | null
+}
+
+export function adminUsersQueryKey() {
+  return ["admin", "users"] as const
+}
+
+export async function fetchAdminUsers(): Promise<AdminUser[]> {
+  const res = await apiFetch("/api/admin/users")
+  const payload = await readJson<{ data: AdminUser[] }>(res)
+  return payload.data
+}
+
+export async function createAdminUser(
+  body: AdminUserCreateBody,
+): Promise<AdminUser> {
+  const res = await apiFetch("/api/admin/users", jsonInit("POST", body))
+  return readJson<AdminUser>(res)
+}
+
+export async function patchAdminUser(
+  id: number,
+  body: AdminUserPatchBody,
+): Promise<AdminUser> {
+  const res = await apiFetch(`/api/admin/users/${id}`, jsonInit("PATCH", body))
+  return readJson<AdminUser>(res)
+}
+
+export async function resetAdminUserPassword(
+  id: number,
+  newPassword: string,
+): Promise<void> {
+  const res = await apiFetch(
+    `/api/admin/users/${id}/reset-password`,
+    jsonInit("POST", { new_password: newPassword }),
+  )
+  if (!res.ok) {
+    await parseAdminError(res)
+  }
+}
