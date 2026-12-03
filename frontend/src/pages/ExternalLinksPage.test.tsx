@@ -5,10 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter } from "react-router-dom"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
-import {
-  externalLinksQueryKey,
-  type ExternalLink,
-} from "@/lib/paymentRunApi"
+import { type ExternalLink } from "@/lib/paymentRunApi"
 
 import { ExternalLinksPage } from "./ExternalLinksPage"
 
@@ -55,6 +52,37 @@ function mockExternalLinksFetch(links: ExternalLink[] = MOCK_LINKS) {
         }),
         { status: 200 },
       )
+    }
+
+    if (url.includes("/api/payment-run/external-links/targets") && method === "GET") {
+      return new Response(
+        JSON.stringify({
+          bills: [
+            {
+              id: "7",
+              kind: "bill",
+              label: "Electric",
+              external_link_id: "chase-login",
+              external_link_label: "Chase login",
+            },
+          ],
+          liabilities: [],
+          credit_cards: [
+            {
+              id: "cc1",
+              kind: "account",
+              label: "Chase Visa",
+              external_link_id: null,
+              external_link_label: null,
+            },
+          ],
+        }),
+        { status: 200 },
+      )
+    }
+
+    if (url.includes("/assignments") && method === "PUT") {
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
     }
 
     if (url.includes("/api/payment-run/external-links") && method === "GET") {
@@ -191,6 +219,49 @@ describe("ExternalLinksPage", () => {
     })
   })
 
+  it("saves bill and credit card assignments with the link", async () => {
+    const fetchSpy = mockExternalLinksFetch()
+
+    render(
+      <TestProviders>
+        <ExternalLinksPage />
+      </TestProviders>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText("Chase login")).toBeTruthy()
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: /Edit Chase login/i }))
+
+    await waitFor(() => {
+      expect(
+        (screen.getByRole("checkbox", { name: /Electric/i }) as HTMLInputElement)
+          .checked,
+      ).toBe(true)
+    })
+    const electric = screen.getByRole("checkbox", { name: /Electric/i })
+    const card = screen.getByRole("checkbox", { name: /Chase Visa/i })
+    expect((card as HTMLInputElement).checked).toBe(false)
+
+    fireEvent.click(electric)
+    fireEvent.click(card)
+    fireEvent.click(screen.getByRole("button", { name: "Save link" }))
+
+    await waitFor(() => {
+      const putCall = fetchSpy.mock.calls.find(
+        ([requestUrl, init]) =>
+          String(requestUrl).includes(
+            "/api/payment-run/external-links/chase-login/assignments",
+          ) && init?.method === "PUT",
+      )
+      expect(putCall).toBeTruthy()
+      const body = JSON.parse(String(putCall?.[1]?.body))
+      expect(body.bill_registry_ids).toEqual([])
+      expect(body.account_ids).toEqual(["cc1"])
+    })
+  })
+
   it("edits link via PATCH", async () => {
     const fetchSpy = mockExternalLinksFetch()
 
@@ -310,7 +381,7 @@ describe("ExternalLinksPage", () => {
     })
   })
 
-  it("invalidates externalLinksQueryKey after mutation", async () => {
+  it("refreshes payment data after saving a link", async () => {
     mockExternalLinksFetch()
 
     render(
@@ -338,7 +409,7 @@ describe("ExternalLinksPage", () => {
 
     await waitFor(() => {
       expect(invalidateSpy).toHaveBeenCalledWith({
-        queryKey: externalLinksQueryKey(),
+        queryKey: ["paymentRun"],
       })
     })
   })

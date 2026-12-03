@@ -4410,3 +4410,137 @@ def test_bucket_list_includes_external_link(monkeypatch, client):
         "url": "https://chase.com/login",
     }
 
+
+def test_external_link_targets_and_assignment_replace(
+    monkeypatch, client, data_dir, payment_worksheet_env
+):
+    import asyncio
+
+    import firefly_reference_cache
+    from main import app
+    from routes.payment_run import get_firefly_client
+
+    firefly_reference_cache.clear()
+    _seed_external_link("chase-login", "Chase Login")
+    _seed_external_link("other-login", "Other Login")
+
+    bill_id = asyncio.run(
+        sidecar_db.insert_worksheet_registry(
+            {
+                "firefly_bill_id": "bill-electric",
+                "worksheet_section": "bills",
+                "funding_bucket_key": "checking",
+                "amount_mode": "recurring",
+                "planned_sync": "fixed",
+                "payment_rail": "bank",
+                "row_label": "Electric",
+                "external_link_id": "chase-login",
+            }
+        )
+    )
+    liability_bill_id = asyncio.run(
+        sidecar_db.insert_worksheet_registry(
+            {
+                "firefly_bill_id": "bill-mortgage",
+                "worksheet_section": "liabilities",
+                "funding_bucket_key": "checking",
+                "amount_mode": "recurring",
+                "planned_sync": "fixed",
+                "payment_rail": "bank",
+                "row_label": "Mortgage subscription",
+                "external_link_id": "other-login",
+            }
+        )
+    )
+    asyncio.run(sidecar_db.upsert_worksheet_account_link("cc1", "chase-login"))
+    asyncio.run(
+        sidecar_db.upsert_funding_bucket(
+            id="checking",
+            label="Checking",
+            sort_order=0,
+            firefly_account_ids=["chk"],
+            external_link_id="chase-login",
+        )
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/accounts" and request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": "cc1",
+                            "attributes": {
+                                "name": "Chase Visa",
+                                "type": "asset",
+                                "account_role": "ccAsset",
+                            },
+                        },
+                        {
+                            "id": "loan1",
+                            "attributes": {
+                                "name": "Home mortgage",
+                                "type": "liabilities",
+                                "account_role": "mortgage",
+                            },
+                        },
+                        {
+                            "id": "chk",
+                            "attributes": {
+                                "name": "Checking",
+                                "type": "asset",
+                                "account_role": "defaultAsset",
+                            },
+                        },
+                    ],
+                    "meta": {"pagination": {"current_page": 1, "total_pages": 1}},
+                },
+            )
+        return httpx.Response(404)
+
+    app.dependency_overrides[get_firefly_client] = lambda: FireflyClient(
+        transport=httpx.MockTransport(handler),
+        base_url="https://firefly.example",
+        api_token="tok",
+    )
+    try:
+        listed = client.get("/api/payment-run/external-links/targets")
+        assert listed.status_code == 200
+        body = listed.json()
+        assert [row["label"] for row in body["bills"]] == ["Electric"]
+        assert body["bills"][0]["id"] == str(bill_id)
+        assert body["bills"][0]["external_link_id"] == "chase-login"
+        liability_labels = [row["label"] for row in body["liabilities"]]
+        assert liability_labels == ["Home mortgage", "Mortgage subscription"]
+        assert [row["label"] for row in body["credit_cards"]] == ["Chase Visa"]
+        assert all(row["label"] != "Checking" for row in body["credit_cards"])
+
+        rejected = client.put(
+            "/api/payment-run/external-links/chase-login/assignments",
+            json={"bill_registry_ids": [], "account_ids": ["chk"]},
+        )
+        assert rejected.status_code == 422
+
+        replaced = client.put(
+            "/api/payment-run/external-links/chase-login/assignments",
+            json={
+                "bill_registry_ids": [liability_bill_id],
+                "account_ids": ["loan1"],
+            },
+        )
+        assert replaced.status_code == 200
+
+        bill = asyncio.run(sidecar_db.get_worksheet_registry(bill_id))
+        liability_bill = asyncio.run(sidecar_db.get_worksheet_registry(liability_bill_id))
+        assert bill["external_link_id"] is None
+        assert liability_bill["external_link_id"] == "chase-login"
+        assert asyncio.run(sidecar_db.get_worksheet_account_link("cc1")) is None
+        loan_link = asyncio.run(sidecar_db.get_worksheet_account_link("loan1"))
+        assert loan_link["external_link_id"] == "chase-login"
+        bucket = asyncio.run(sidecar_db.get_funding_bucket("checking"))
+        assert bucket["external_link_id"] == "chase-login"
+    finally:
+        app.dependency_overrides.clear()
+        firefly_reference_cache.clear()
+

@@ -35,7 +35,9 @@ import {
   externalLinksQueryKey,
   fetchExternalLinks,
   patchExternalLink,
+  replaceExternalLinkAssignments,
   type ExternalLink,
+  type ExternalLinkAssignmentsInput,
 } from "@/lib/paymentRunApi"
 
 export function ExternalLinksPage() {
@@ -63,25 +65,31 @@ export function ExternalLinksPage() {
     id?: string
     label: string
     url: string
+    assignments: ExternalLinkAssignmentsInput | null
   }) {
     const preSaveDependents =
       values.id && editingLink
         ? externalLinkDependentsTotal(editingLink.dependents)
         : 0
 
-    if (values.id) {
-      await patchExternalLink(values.id, {
+    let linkId = values.id
+    if (linkId) {
+      await patchExternalLink(linkId, {
         label: values.label,
         url: values.url,
       })
     } else {
-      await createExternalLink({
+      const created = await createExternalLink({
         label: values.label,
         url: values.url,
       })
+      linkId = created.id
+    }
+    if (values.assignments && linkId) {
+      await replaceExternalLinkAssignments(linkId, values.assignments)
     }
 
-    await invalidateExternalLinksCache()
+    await queryClient.invalidateQueries({ queryKey: ["paymentRun"] })
 
     if (values.id && preSaveDependents > 0) {
       toast.success(
@@ -115,9 +123,9 @@ export function ExternalLinksPage() {
               External links
             </h1>
             <p className="text-muted-foreground text-sm">
-              Manage external bank and bill-pay login URLs. Assign links to
-              bills, liabilities, credit cards, and cash accounts from their
-              edit sheets.
+              Manage external bank and bill-pay login URLs. Assign each link to
+              bills, liabilities, and credit cards here. Cash accounts still use
+              their edit sheet.
             </p>
           </div>
           <Button

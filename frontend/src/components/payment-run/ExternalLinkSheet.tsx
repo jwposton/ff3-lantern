@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
+import { useQuery } from "@tanstack/react-query"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -16,13 +17,25 @@ import {
   externalLinkDependentsTotal,
   formatDependentsBreakdown,
 } from "@/lib/externalLinkUtils"
-import type { ExternalLink } from "@/lib/paymentRunApi"
+import {
+  externalLinkTargetsQueryKey,
+  fetchExternalLinkTargets,
+  type ExternalLink,
+  type ExternalLinkAssignmentsInput,
+  type ExternalLinkTarget,
+  type ExternalLinkTargets,
+} from "@/lib/paymentRunApi"
 
 type ExternalLinkSheetProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   link: ExternalLink | null
-  onSave: (values: { id?: string; label: string; url: string }) => Promise<void>
+  onSave: (values: {
+    id?: string
+    label: string
+    url: string
+    assignments: ExternalLinkAssignmentsInput | null
+  }) => Promise<void>
   onDelete?: (linkId: string) => Promise<void>
 }
 
@@ -51,6 +64,18 @@ export function ExternalLinkSheet({
   const [deleting, setDeleting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [selectedBillIds, setSelectedBillIds] = useState<string[]>([])
+  const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([])
+  const [selectionLinkId, setSelectionLinkId] = useState<string | null>(null)
+  const {
+    data: targets,
+    isPending: targetsPending,
+    isError: targetsError,
+  } = useQuery({
+    queryKey: externalLinkTargetsQueryKey(),
+    queryFn: fetchExternalLinkTargets,
+    enabled: open,
+  })
 
   const dependentsTotal = useMemo(
     () => (link ? externalLinkDependentsTotal(link.dependents) : 0),
@@ -63,12 +88,36 @@ export function ExternalLinkSheet({
   )
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setSelectionLinkId(null)
+      return
+    }
     setLabel(link?.label ?? "")
     setUrl(link?.url ?? "")
     setConfirmDelete(false)
     setError(null)
   }, [link, open])
+
+  useEffect(() => {
+    if (!open || !targets) return
+    const currentId = link?.id ?? ""
+    if (selectionLinkId === currentId) return
+    const bills: string[] = []
+    const accounts: string[] = []
+    for (const target of [
+      ...targets.bills,
+      ...targets.liabilities,
+      ...targets.credit_cards,
+    ]) {
+      if (link && target.external_link_id === link.id) {
+        if (target.kind === "bill") bills.push(target.id)
+        else accounts.push(target.id)
+      }
+    }
+    setSelectedBillIds(bills)
+    setSelectedAccountIds(accounts)
+    setSelectionLinkId(currentId)
+  }, [open, targets, link, selectionLinkId])
 
   async function handleSave() {
     const trimmedLabel = label.trim()
@@ -83,6 +132,12 @@ export function ExternalLinkSheet({
         id: link?.id,
         label: trimmedLabel,
         url: url.trim(),
+        assignments: targets
+          ? {
+              bill_registry_ids: selectedBillIds.map((id) => Number(id)),
+              account_ids: selectedAccountIds,
+            }
+          : null,
       })
       onOpenChange(false)
     } catch (err) {
@@ -111,6 +166,17 @@ export function ExternalLinkSheet({
     }
   }
 
+  function toggleAssignment(target: ExternalLinkTarget) {
+    const selected = target.kind === "bill" ? selectedBillIds : selectedAccountIds
+    const setSelected =
+      target.kind === "bill" ? setSelectedBillIds : setSelectedAccountIds
+    setSelected(
+      selected.includes(target.id)
+        ? selected.filter((id) => id !== target.id)
+        : [...selected, target.id],
+    )
+  }
+
   const usedByLinks = link
     ? SECTION_LINK_CONFIG.flatMap(({ key, singular }) => {
         const count = link.dependents[key] ?? 0
@@ -129,7 +195,7 @@ export function ExternalLinkSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="sm:max-w-md"
+        className="overflow-y-auto sm:max-w-lg"
         data-testid="external-link-sheet"
       >
         <SheetHeader>
@@ -138,8 +204,8 @@ export function ExternalLinkSheet({
           </SheetTitle>
           <SheetDescription>
             {link
-              ? "Update the label or URL. Changes apply to every entity using this link."
-              : "Add a login URL for an external bank or bill-pay site. Assign it to entities from their edit sheets."}
+              ? "Update the label, URL, or which bills, liabilities, and credit cards use this link."
+              : "Add a login URL, then choose the bills, liabilities, and credit cards that use it."}
           </SheetDescription>
         </SheetHeader>
 
@@ -165,6 +231,15 @@ export function ExternalLinkSheet({
               onChange={(event) => setUrl(event.target.value)}
             />
           </div>
+
+          <AssignmentFields
+            targets={targets}
+            pending={targetsPending}
+            failed={targetsError}
+            selectedBillIds={selectedBillIds}
+            selectedAccountIds={selectedAccountIds}
+            onToggle={toggleAssignment}
+          />
 
           {link && dependentsTotal > 0 ? (
             <div className="text-sm">
@@ -201,7 +276,7 @@ export function ExternalLinkSheet({
                 {dependentsTotal === 1 ? "entity" : "entities"}
               </span>
               {dependentsBreakdown ? ` (${dependentsBreakdown})` : null}.
-              Remove assignments from entity edit sheets first.
+              Uncheck the bills, liabilities, and credit cards above. Cash accounts still use their own edit sheet.
             </p>
           ) : null}
 
@@ -271,5 +346,112 @@ export function ExternalLinkSheet({
         </SheetFooter>
       </SheetContent>
     </Sheet>
+  )
+}
+
+const ASSIGNMENT_GROUPS = [
+  { key: "bills" as const, title: "Bills" },
+  { key: "liabilities" as const, title: "Liabilities" },
+  { key: "credit_cards" as const, title: "Credit cards" },
+]
+
+function AssignmentFields({
+  targets,
+  pending,
+  failed,
+  selectedBillIds,
+  selectedAccountIds,
+  onToggle,
+}: {
+  targets: ExternalLinkTargets | undefined
+  pending: boolean
+  failed: boolean
+  selectedBillIds: string[]
+  selectedAccountIds: string[]
+  onToggle: (target: ExternalLinkTarget) => void
+}) {
+  return (
+    <div className="space-y-3" data-testid="external-link-assignments">
+      <div>
+        <p className="text-sm font-medium">Used by</p>
+        <p className="text-muted-foreground text-xs">
+          Checking an item that already uses another link moves it here on save.
+        </p>
+      </div>
+      {pending ? (
+        <p className="text-muted-foreground text-sm">Loading bills and accounts…</p>
+      ) : failed || !targets ? (
+        <p className="text-destructive text-sm">
+          Could not load bills, liabilities, and credit cards. The label and URL
+          can still be saved.
+        </p>
+      ) : (
+        ASSIGNMENT_GROUPS.map((group) => (
+          <AssignmentGroup
+            key={group.key}
+            title={group.title}
+            targets={targets[group.key]}
+            selectedBillIds={selectedBillIds}
+            selectedAccountIds={selectedAccountIds}
+            onToggle={onToggle}
+          />
+        ))
+      )}
+    </div>
+  )
+}
+
+function AssignmentGroup({
+  title,
+  targets,
+  selectedBillIds,
+  selectedAccountIds,
+  onToggle,
+}: {
+  title: string
+  targets: ExternalLinkTarget[]
+  selectedBillIds: string[]
+  selectedAccountIds: string[]
+  onToggle: (target: ExternalLinkTarget) => void
+}) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium">{title}</legend>
+      {targets.length === 0 ? (
+        <p className="text-muted-foreground text-xs">None registered.</p>
+      ) : (
+        <div className="max-h-40 space-y-2 overflow-y-auto">
+          {targets.map((target) => {
+            const selected = (
+              target.kind === "bill" ? selectedBillIds : selectedAccountIds
+            ).includes(target.id)
+            const inputId = `external-link-assign-${target.kind}-${target.id}`
+            return (
+              <label
+                key={`${target.kind}-${target.id}`}
+                htmlFor={inputId}
+                className="flex items-start gap-2 text-sm"
+              >
+                <input
+                  id={inputId}
+                  type="checkbox"
+                  className="mt-1"
+                  checked={selected}
+                  onChange={() => onToggle(target)}
+                />
+                <span>
+                  <span className="font-medium">{target.label}</span>
+                  {!selected && target.external_link_label ? (
+                    <span className="text-muted-foreground block text-xs">
+                      Uses {target.external_link_label}
+                    </span>
+                  ) : null}
+                </span>
+              </label>
+            )
+          })}
+        </div>
+      )}
+    </fieldset>
   )
 }

@@ -511,6 +511,25 @@ export type ExternalLinkPatchInput = {
   url?: string
 }
 
+export type ExternalLinkTarget = {
+  id: string
+  kind: "bill" | "account"
+  label: string
+  external_link_id: string | null
+  external_link_label: string | null
+}
+
+export type ExternalLinkTargets = {
+  bills: ExternalLinkTarget[]
+  liabilities: ExternalLinkTarget[]
+  credit_cards: ExternalLinkTarget[]
+}
+
+export type ExternalLinkAssignmentsInput = {
+  bill_registry_ids: number[]
+  account_ids: string[]
+}
+
 export type BillGroupMember = {
   registry_id: number
   row_label: string | null
@@ -793,6 +812,35 @@ export async function deleteBillGroup(groupId: string): Promise<void> {
 
 export function externalLinksQueryKey() {
   return ["paymentRun", "externalLinks"] as const
+}
+
+export function externalLinkTargetsQueryKey() {
+  return ["paymentRun", "externalLinkTargets"] as const
+}
+
+export async function fetchExternalLinkTargets(): Promise<ExternalLinkTargets> {
+  const res = await fetch("/api/payment-run/external-links/targets")
+  if (!res.ok) {
+    await parseError(res, `Failed to fetch external link targets (${res.status})`)
+  }
+  return (await res.json()) as ExternalLinkTargets
+}
+
+export async function replaceExternalLinkAssignments(
+  linkId: string,
+  body: ExternalLinkAssignmentsInput,
+): Promise<void> {
+  const res = await fetch(
+    `/api/payment-run/external-links/${encodeURIComponent(linkId)}/assignments`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  )
+  if (!res.ok) {
+    await parseError(res, `Failed to update link assignments (${res.status})`)
+  }
 }
 
 export async function fetchExternalLinks(): Promise<{ data: ExternalLink[] }> {

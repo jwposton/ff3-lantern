@@ -72,6 +72,7 @@ from payment_worksheet_liabilities import (
     compute_liability_display_fields,
     draft_planned_amount,
     is_liability_account,
+    is_liability_summary,
 )
 from payment_worksheet_liability_history import (
     build_liability_history_transactions,
@@ -269,6 +270,22 @@ class ExternalLinkPatchBody(BaseModel):
         if value is None:
             return value
         return validate_portal_url(value)
+
+
+class ExternalLinkAssignmentsBody(BaseModel):
+    bill_registry_ids: list[int] = []
+    account_ids: list[str] = []
+
+    @field_validator("account_ids")
+    @classmethod
+    def account_ids_non_empty(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for account_id in value:
+            stripped = account_id.strip()
+            if not stripped:
+                raise ValueError("account_ids must be non-empty strings")
+            cleaned.append(stripped)
+        return cleaned
 
 
 class ExternalLinkRow(BaseModel):
@@ -809,6 +826,164 @@ async def delete_bill_group_route(
     return {"ok": True}
 
 
+def _is_credit_card_summary(summary: dict[str, Any]) -> bool:
+    return (
+        summary.get("type") == "Asset account"
+        and summary.get("role") == "Credit card"
+    )
+
+
+def _external_link_target(
+    *,
+    entity_id: str,
+    kind: str,
+    label: str,
+    external_link_id: str | None,
+    labels_by_id: dict[str, str],
+) -> dict[str, Any]:
+    return {
+        "id": entity_id,
+        "kind": kind,
+        "label": label,
+        "external_link_id": external_link_id,
+        "external_link_label": (
+            labels_by_id.get(external_link_id) if external_link_id else None
+        ),
+    }
+
+
+async def _load_external_link_accounts(
+    client: FireflyClient,
+) -> dict[str, dict[str, Any]]:
+    try:
+        return await client.fetch_accounts()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+async def build_external_link_targets(
+    client: FireflyClient,
+) -> dict[str, list[dict[str, Any]]]:
+    accounts = await _load_external_link_accounts(client)
+    labels_by_id = {
+        row["id"]: row["label"] for row in await sidecar_db.list_external_links()
+    }
+    account_links = {
+        row["account_id"]: row["external_link_id"]
+        for row in await sidecar_db.list_worksheet_account_links()
+    }
+    bills: list[dict[str, Any]] = []
+    liabilities: list[dict[str, Any]] = []
+    for row in await sidecar_db.list_worksheet_registry():
+        if not row.get("firefly_bill_id"):
+            continue
+        section = row.get("worksheet_section")
+        if section not in ("bills", "liabilities"):
+            continue
+        label = (row.get("row_label") or "").strip() or str(row["firefly_bill_id"])
+        target = _external_link_target(
+            entity_id=str(row["id"]),
+            kind="bill",
+            label=label,
+            external_link_id=row.get("external_link_id"),
+            labels_by_id=labels_by_id,
+        )
+        if section == "bills":
+            bills.append(target)
+        else:
+            liabilities.append(target)
+    credit_cards: list[dict[str, Any]] = []
+    for account_id, summary in accounts.items():
+        name = (summary.get("name") or "").strip() or str(account_id)
+        target = _external_link_target(
+            entity_id=str(account_id),
+            kind="account",
+            label=name,
+            external_link_id=account_links.get(str(account_id)),
+            labels_by_id=labels_by_id,
+        )
+        if _is_credit_card_summary(summary):
+            credit_cards.append(target)
+        elif is_liability_summary(summary):
+            liabilities.append(target)
+    for group in (bills, liabilities, credit_cards):
+        group.sort(key=lambda item: item["label"].casefold())
+    return {
+        "bills": bills,
+        "liabilities": liabilities,
+        "credit_cards": credit_cards,
+    }
+
+
+async def replace_external_link_assignments(
+    link_id: str,
+    body: ExternalLinkAssignmentsBody,
+    client: FireflyClient,
+) -> None:
+    accounts = await _load_external_link_accounts(client)
+    registry = await sidecar_db.list_worksheet_registry()
+    registry_by_id = {row["id"]: row for row in registry}
+    for registry_id in set(body.bill_registry_ids):
+        row = registry_by_id.get(registry_id)
+        if (
+            row is None
+            or not row.get("firefly_bill_id")
+            or row.get("worksheet_section") not in ("bills", "liabilities")
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Bill {registry_id} cannot be assigned to an external link.",
+            )
+    eligible_accounts = {
+        str(account_id)
+        for account_id, summary in accounts.items()
+        if _is_credit_card_summary(summary) or is_liability_summary(summary)
+    }
+    desired_accounts = set(body.account_ids)
+    unknown = sorted(desired_accounts - eligible_accounts)
+    if unknown:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Account {unknown[0]} is not a credit card or liability.",
+        )
+    desired_bills = set(body.bill_registry_ids)
+    for row in registry:
+        if row.get("worksheet_section") not in ("bills", "liabilities"):
+            continue
+        if not row.get("firefly_bill_id"):
+            continue
+        current = row.get("external_link_id")
+        should = row["id"] in desired_bills
+        if should and current != link_id:
+            await sidecar_db.update_worksheet_registry(
+                row["id"], {"external_link_id": link_id}
+            )
+        elif not should and current == link_id:
+            await sidecar_db.update_worksheet_registry(
+                row["id"], {"external_link_id": None}
+            )
+    account_links = {
+        row["account_id"]: row["external_link_id"]
+        for row in await sidecar_db.list_worksheet_account_links()
+    }
+    for account_id in eligible_accounts:
+        current = account_links.get(account_id)
+        should = account_id in desired_accounts
+        if should and current != link_id:
+            await sidecar_db.upsert_worksheet_account_link(account_id, link_id)
+        elif not should and current == link_id:
+            await sidecar_db.upsert_worksheet_account_link(account_id, None)
+
+
+@router.get("/payment-run/external-links/targets")
+async def list_external_link_targets(
+    _: None = Depends(require_payment_worksheet),
+    __: int = Depends(require_permission("payment_setup", "read")),
+    client: FireflyClient = Depends(get_firefly_client),
+):
+    return await build_external_link_targets(client)
+
+
 @router.get("/payment-run/external-links")
 async def list_external_links_route(
     _: None = Depends(require_payment_worksheet),
@@ -889,6 +1064,21 @@ async def delete_external_link_route(
             },
         )
     await sidecar_db.delete_external_link(link_id)
+    return {"ok": True}
+
+
+@router.put("/payment-run/external-links/{link_id}/assignments")
+async def replace_external_link_assignments_route(
+    link_id: str,
+    body: ExternalLinkAssignmentsBody,
+    _: None = Depends(require_payment_worksheet),
+    __: int = Depends(require_permission("payment_setup", "write")),
+    client: FireflyClient = Depends(get_firefly_client),
+):
+    existing = await sidecar_db.get_external_link(link_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="External link not found.")
+    await replace_external_link_assignments(link_id, body, client)
     return {"ok": True}
 
 
