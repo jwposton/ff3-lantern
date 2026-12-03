@@ -23,7 +23,8 @@ import {
 const LEVEL_RANK: Record<PermissionLevel, number> = {
   none: 0,
   read: 1,
-  write: 2,
+  limited: 2,
+  write: 3,
 }
 
 type AuthContextValue = {
@@ -33,6 +34,7 @@ type AuthContextValue = {
   user: AuthMeUser | null
   permissions: Record<string, PermissionLevel> | null
   mustChangePassword: boolean
+  isSystemAdmin: boolean
   hasPermission: (resource: string, minLevel?: PermissionLevel) => boolean
   logout: () => Promise<void>
   reloadSession: () => Promise<void>
@@ -125,6 +127,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     )
   }, [])
 
+  const isSystemAdmin = me?.is_system_admin ?? false
+
   const value = useMemo<AuthContextValue>(
     () => ({
       authMode: config?.auth_mode ?? "none",
@@ -133,6 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: me?.user ?? null,
       permissions: me?.permissions ?? null,
       mustChangePassword: me?.must_change_password ?? false,
+      isSystemAdmin,
       hasPermission,
       logout,
       reloadSession,
@@ -142,6 +147,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       config,
       isLoading,
       me,
+      isSystemAdmin,
       hasPermission,
       logout,
       reloadSession,

@@ -29,6 +29,7 @@ function buildViewerMe(): AuthMe {
   return {
     user: { id: 2, username: "viewer", display_name: "Viewer", role_id: 2 },
     must_change_password: false,
+    is_system_admin: false,
     permissions: buildViewerPermissions(),
   }
 }

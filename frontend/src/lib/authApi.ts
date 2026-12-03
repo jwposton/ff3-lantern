@@ -14,12 +14,13 @@ export type AuthMeUser = {
   role_id: number
 }
 
-export type PermissionLevel = "none" | "read" | "write"
+export type PermissionLevel = "none" | "read" | "limited" | "write"
 
 export type AuthMe = {
   user: AuthMeUser
   must_change_password: boolean
   permissions: Record<string, PermissionLevel>
+  is_system_admin: boolean
 }
 
 export class AuthRequestError extends Error {

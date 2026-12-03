@@ -496,3 +496,27 @@ def test_login_full_matrix(monkeypatch, tmp_path, bootstrap_env):
 
         after_logout = client.post("/api/cache/clear")
     assert after_logout.status_code == 401
+
+
+def test_auth_me_is_system_admin_true_for_system_role(admin_client):
+    with admin_client as client:
+        response = client.get("/api/auth/me")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["is_system_admin"] is True
+    assert set(body["permissions"]) == RESOURCES
+    assert set(body["permissions"].values()) == {"write"}
+
+
+def test_auth_me_is_system_admin_false_for_custom_role(viewer_client):
+    with viewer_client as client:
+        response = client.get("/api/auth/me")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["is_system_admin"] is False
+    for resource in VIEWER_READ_RESOURCES:
+        assert body["permissions"][resource] == "read", resource
+    for resource in VIEWER_NONE_RESOURCES:
+        assert body["permissions"][resource] == "none", resource

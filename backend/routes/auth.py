@@ -94,6 +94,7 @@ class AuthMeResponse(BaseModel):
     user: AuthMeUser
     must_change_password: bool
     permissions: dict[str, str]
+    is_system_admin: bool
 
 
 @router.get("/auth/config", response_model=AuthConfigResponse)
@@ -144,6 +145,7 @@ async def get_auth_me(request: Request) -> AuthMeResponse:
         ),
         must_change_password=must_change,
         permissions=permissions,
+        is_system_admin=bool(role["is_system"]),
     )
 
 

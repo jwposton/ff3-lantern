@@ -9,10 +9,13 @@ import {
   PiggyBank,
   Receipt,
   ScanSearch,
+  ScrollText,
+  Shield,
   ShieldAlert,
   Table,
   Tags,
   TrendingUp,
+  Users,
   Wallet,
   type LucideIcon,
 } from "lucide-react"
@@ -281,6 +284,58 @@ function SidebarLogoToggle() {
   )
 }
 
+const adminNavItems: Array<NavItem & { testId: string }> = [
+  {
+    to: "/manage/admin/roles",
+    label: "Roles",
+    icon: Shield,
+    end: true,
+    testId: "admin-nav-roles",
+  },
+  {
+    to: "/manage/admin/users",
+    label: "Users",
+    icon: Users,
+    end: true,
+    testId: "admin-nav-users",
+  },
+  {
+    to: "/manage/admin/access-log",
+    label: "Access log",
+    icon: ScrollText,
+    end: true,
+    testId: "admin-nav-access-log",
+  },
+]
+
+function AdminNavGroup() {
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel>Admin</SidebarGroupLabel>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {adminNavItems.map(({ to, label, icon: Icon, end, testId }) => (
+            <SidebarMenuItem key={to}>
+              <NavLink to={to} end={end} className="contents">
+                {({ isActive }) => (
+                  <SidebarMenuButton
+                    isActive={isActive}
+                    tooltip={label}
+                    data-testid={testId}
+                  >
+                    <Icon />
+                    <span>{label}</span>
+                  </SidebarMenuButton>
+                )}
+              </NavLink>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  )
+}
+
 function BillPayNavGroup({ items }: { items: readonly NavItem[] }) {
   if (items.length === 0) {
     return null
@@ -402,7 +457,7 @@ function SidebarUserFooter() {
 export function AppSidebar() {
   const { categorizeCount, loanSplitCount } = useManageQueueCounts()
   const { data: health } = useHealth()
-  const { secured, authMode, hasPermission } = useAuth()
+  const { secured, authMode, hasPermission, isSystemAdmin } = useAuth()
   const paymentWorksheetEnabled = health?.payment_worksheet_enabled ?? false
   const demoAnchorDate = health?.demo_anchor_date?.trim() || null
 
@@ -484,6 +539,7 @@ export function AppSidebar() {
         {showBillPayGroup ? (
           <BillPayNavGroup items={visibleBillPayNav} />
         ) : null}
+        {secured && isSystemAdmin ? <AdminNavGroup /> : null}
       </SidebarContent>
       <SidebarFooter>
         <div className="flex items-center justify-center px-2 py-1 group-data-[collapsible=icon]:hidden">

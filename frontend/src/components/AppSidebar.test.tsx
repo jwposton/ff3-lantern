@@ -60,7 +60,21 @@ function buildViewerMe(): AuthMe {
   return {
     user: { id: 2, username: "viewer", display_name: "Viewer", role_id: 2 },
     must_change_password: false,
+    is_system_admin: false,
     permissions: buildViewerPermissions(),
+  }
+}
+
+function buildSystemAdminMe(): AuthMe {
+  const permissions = buildViewerPermissions()
+  for (const key of Object.keys(permissions) as Array<keyof typeof permissions>) {
+    permissions[key] = "write"
+  }
+  return {
+    user: { id: 1, username: "admin", display_name: "Admin", role_id: 1 },
+    must_change_password: false,
+    is_system_admin: true,
+    permissions,
   }
 }
 
@@ -627,6 +641,7 @@ describe("AppSidebar auth", () => {
     const noBillPayMe: AuthMe = {
       user: { id: 4, username: "restricted", display_name: null, role_id: 4 },
       must_change_password: false,
+      is_system_admin: false,
       permissions: {
         dashboard: "read",
         reports: "read",
@@ -659,6 +674,79 @@ describe("AppSidebar auth", () => {
     })
     expect(screen.queryByText("Bill Pay")).toBeNull()
     expect(document.querySelector('a[href="/manage/payment-run"]')).toBeNull()
+  })
+
+  it("shows Roles, Users, and Access log for a secured system admin", async () => {
+    mockSidebarFetch({ secured: true, me: buildSystemAdminMe() })
+
+    render(
+      <TestProviders>
+        <AppSidebar />
+      </TestProviders>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId("admin-nav-roles")).toBeTruthy()
+    })
+    expect(screen.getByTestId("admin-nav-users")).toBeTruthy()
+    expect(screen.getByTestId("admin-nav-access-log")).toBeTruthy()
+  })
+
+  it("hides admin links when auth is not secured", async () => {
+    mockSidebarFetch({ secured: false })
+
+    render(
+      <TestProviders>
+        <AppSidebar />
+      </TestProviders>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText(/Auth disabled/)).toBeTruthy()
+    })
+    expect(screen.queryByTestId("admin-nav-roles")).toBeNull()
+    expect(screen.queryByTestId("admin-nav-users")).toBeNull()
+    expect(screen.queryByTestId("admin-nav-access-log")).toBeNull()
+  })
+
+  it("hides admin links for a secured viewer", async () => {
+    mockSidebarFetch({ secured: true, me: buildViewerMe() })
+
+    render(
+      <TestProviders>
+        <AppSidebar />
+      </TestProviders>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText("Dashboard")).toBeTruthy()
+    })
+    expect(screen.queryByTestId("admin-nav-roles")).toBeNull()
+    expect(screen.queryByTestId("admin-nav-users")).toBeNull()
+    expect(screen.queryByTestId("admin-nav-access-log")).toBeNull()
+  })
+
+  it("still shows Dashboard when dashboard permission is limited", async () => {
+    const limitedDashboard: AuthMe = {
+      ...buildViewerMe(),
+      permissions: {
+        ...buildViewerPermissions(),
+        dashboard: "limited",
+      },
+    }
+    mockSidebarFetch({ secured: true, me: limitedDashboard })
+
+    render(
+      <TestProviders>
+        <AppSidebar />
+      </TestProviders>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText("Dashboard")).toBeTruthy()
+    })
+    expect(document.querySelector('a[href="/"]')).toBeTruthy()
+    expect(screen.queryByTestId("admin-nav-roles")).toBeNull()
   })
 })
 
