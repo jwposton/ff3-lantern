@@ -240,3 +240,115 @@ async def test_create_role_invalid_resource(
             json={"name": "Bad Role", "permissions": {"not_a_resource": "read"}},
         )
     assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_limited_actions_round_trip_and_clear(
+    monkeypatch, data_dir, bootstrap_env, admin_session
+):
+    client = _admin_client(monkeypatch, data_dir, bootstrap_env, admin_session)
+    with client:
+        created = client.post(
+            "/api/admin/roles",
+            json={
+                "name": "Limited Writer",
+                "permissions": {"categorize": "limited"},
+                "actions": {"categorize": ["write"]},
+            },
+        )
+        assert created.status_code == 201
+        role_id = created.json()["id"]
+        assert created.json()["actions"] == {"categorize": ["write"]}
+        fetched = client.get(f"/api/admin/roles/{role_id}")
+        assert fetched.status_code == 200
+        assert fetched.json()["actions"] == {"categorize": ["write"]}
+        cleared = client.put(
+            f"/api/admin/roles/{role_id}",
+            json={
+                "name": "Limited Writer",
+                "permissions": {"categorize": "limited"},
+            },
+        )
+        assert cleared.status_code == 200
+        assert cleared.json()["actions"] == {}
+        emptied = client.put(
+            f"/api/admin/roles/{role_id}",
+            json={
+                "name": "Limited Writer",
+                "permissions": {"categorize": "limited"},
+                "actions": {"categorize": ["write"]},
+            },
+        )
+        assert emptied.status_code == 200
+        cleared_list = client.put(
+            f"/api/admin/roles/{role_id}",
+            json={
+                "name": "Limited Writer",
+                "permissions": {"categorize": "limited"},
+                "actions": {"categorize": []},
+            },
+        )
+        assert cleared_list.status_code == 200
+        assert cleared_list.json()["actions"] == {}
+
+
+@pytest.mark.asyncio
+async def test_role_actions_reject_unknown_token(
+    monkeypatch, data_dir, bootstrap_env, admin_session
+):
+    client = _admin_client(monkeypatch, data_dir, bootstrap_env, admin_session)
+    with client:
+        created = client.post(
+            "/api/admin/roles",
+            json={"name": "Token Check", "permissions": {"categorize": "limited"}},
+        )
+        assert created.status_code == 201
+        role_id = created.json()["id"]
+        response = client.put(
+            f"/api/admin/roles/{role_id}",
+            json={
+                "name": "Token Check",
+                "permissions": {"categorize": "limited"},
+                "actions": {"categorize": ["adopt"]},
+            },
+        )
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_read_level_does_not_persist_actions(
+    monkeypatch, data_dir, bootstrap_env, admin_session
+):
+    client = _admin_client(monkeypatch, data_dir, bootstrap_env, admin_session)
+    with client:
+        response = client.post(
+            "/api/admin/roles",
+            json={
+                "name": "Read With Write Token",
+                "permissions": {"categorize": "read"},
+                "actions": {"categorize": ["write"]},
+            },
+        )
+    assert response.status_code == 201
+    assert response.json()["actions"] == {}
+
+
+@pytest.mark.asyncio
+async def test_duplicate_includes_limited_actions(
+    monkeypatch, data_dir, bootstrap_env, admin_session
+):
+    client = _admin_client(monkeypatch, data_dir, bootstrap_env, admin_session)
+    with client:
+        created = client.post(
+            "/api/admin/roles",
+            json={
+                "name": "Duplicated Limited",
+                "permissions": {"bills": "limited"},
+                "actions": {"bills": ["write"]},
+            },
+        )
+        assert created.status_code == 201
+        role_id = created.json()["id"]
+        duplicated = client.post(f"/api/admin/roles/{role_id}/duplicate")
+    assert duplicated.status_code == 201
+    assert duplicated.json()["actions"] == {"bills": ["write"]}
