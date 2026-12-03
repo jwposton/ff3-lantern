@@ -1,5 +1,6 @@
 import { createBrowserRouter } from "react-router-dom"
 
+import { AdminGate } from "@/components/admin/AdminGate"
 import { RequireAuth, RequirePermission } from "@/components/RequireAuth"
 import { AppShell } from "@/layouts/AppShell"
 import { DashboardPage } from "@/pages/DashboardPage"
@@ -30,6 +31,7 @@ import { LiabilityDetailPage } from "@/pages/LiabilityDetailPage"
 import { BillDiscoverPage } from "@/pages/BillDiscoverPage"
 import { BillsDetailPage } from "@/pages/BillsDetailPage"
 import { ExternalLinksPage } from "@/pages/ExternalLinksPage"
+import { AdminRolesPage } from "@/pages/AdminRolesPage"
 import type { ReactElement } from "react"
 
 function guard(resource: string, element: ReactElement) {
@@ -157,6 +159,14 @@ export const router = createBrowserRouter([
       {
         path: "about",
         element: <AboutPage />,
+      },
+      {
+        path: "manage/admin/roles",
+        element: (
+          <AdminGate>
+            <AdminRolesPage />
+          </AdminGate>
+        ),
       },
     ],
   },
