@@ -103,6 +103,7 @@ function installFetch({
   total = rows.length,
   users = USERS,
   configResponse,
+  accessLog,
 }: {
   secured: boolean
   me: AuthMe | null
@@ -110,6 +111,7 @@ function installFetch({
   total?: number
   users?: LogUser[]
   configResponse?: Promise<Response>
+  accessLog?: (url: URL) => { data: LogRow[]; total: number }
 }) {
   calls.length = 0
   seenUrls.length = 0
@@ -146,10 +148,11 @@ function installFetch({
       const parsed = new URL(url, "http://localhost")
       const offset = Number(parsed.searchParams.get("offset") ?? "0")
       const limit = Number(parsed.searchParams.get("limit") ?? "50")
+      const page = accessLog?.(parsed) ?? { data: rows, total }
       return new Response(
         JSON.stringify({
-          data: rows.slice(offset, offset + rows.length),
-          total,
+          data: page.data,
+          total: page.total,
           limit,
           offset,
         }),
@@ -185,6 +188,12 @@ function adminCalls(): FetchCall[] {
 
 function logCalls(): FetchCall[] {
   return calls.filter((call) => call.url.includes("/api/admin/access-log"))
+}
+
+function lastLogUrl(): URL {
+  const call = logCalls().at(-1)
+  if (!call) throw new Error("no access log request")
+  return new URL(call.url, "http://localhost")
 }
 
 function Providers({ children }: { children: ReactNode }) {
@@ -362,5 +371,155 @@ describe("AdminAccessLogPage", () => {
     expect(await screen.findByRole("heading", { name: "Access log" })).toBeTruthy()
     expect(screen.queryByLabelText("Start date")).toBeNull()
     expect(pathnameUsesGlobalDateRange("/manage/admin/access-log")).toBe(false)
+  })
+
+  it("refetches when the event filter changes and omits event for all events", async () => {
+    installFetch({ secured: true, me: systemAdminMe() })
+    renderAccessLogPage()
+    await screen.findByTestId("admin-access-log-event-filter")
+
+    fireEvent.change(screen.getByTestId("admin-access-log-event-filter"), {
+      target: { value: "login_failed" },
+    })
+    await waitFor(() => {
+      const url = lastLogUrl()
+      expect(url.searchParams.get("event")).toBe("login_failed")
+      expect(url.searchParams.get("offset")).toBe("0")
+    })
+    const filtered = lastLogUrl().toString()
+    expect(filtered).not.toContain("detail_json")
+    expect(filtered).not.toMatch(/[?&](?:search|q)=/)
+
+    fireEvent.change(screen.getByTestId("admin-access-log-event-filter"), {
+      target: { value: "" },
+    })
+    await waitFor(() => {
+      expect(lastLogUrl().searchParams.has("event")).toBe(false)
+    })
+    expect(
+      screen.getByText(
+        "Failed sign-ins that do not match an account stay visible only when User is All users.",
+      ),
+    ).toBeTruthy()
+  })
+
+  it("sends user and date filters and clears them", async () => {
+    installFetch({ secured: true, me: systemAdminMe(), total: 80 })
+    renderAccessLogPage()
+    await screen.findByRole("option", { name: "Ada Lovelace" })
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }))
+    await waitFor(() => {
+      expect(lastLogUrl().searchParams.get("offset")).toBe("50")
+    })
+
+    fireEvent.change(screen.getByTestId("admin-access-log-user-filter"), {
+      target: { value: "4" },
+    })
+    await waitFor(() => {
+      const url = lastLogUrl()
+      expect(url.searchParams.get("user")).toBe("4")
+      expect(url.searchParams.get("offset")).toBe("0")
+    })
+
+    fireEvent.change(screen.getByTestId("admin-access-log-date-from"), {
+      target: { value: "2026-06-01" },
+    })
+    fireEvent.change(screen.getByTestId("admin-access-log-date-to"), {
+      target: { value: "2026-06-02" },
+    })
+    await waitFor(() => {
+      const url = lastLogUrl()
+      expect(url.searchParams.get("date_from")).toBe("2026-06-01")
+      expect(url.searchParams.get("date_to")).toBe("2026-06-02")
+      expect(url.searchParams.get("user")).toBe("4")
+      expect(url.searchParams.get("offset")).toBe("0")
+    })
+
+    fireEvent.change(screen.getByTestId("admin-access-log-user-filter"), {
+      target: { value: "" },
+    })
+    fireEvent.change(screen.getByTestId("admin-access-log-date-from"), {
+      target: { value: "" },
+    })
+    fireEvent.change(screen.getByTestId("admin-access-log-date-to"), {
+      target: { value: "" },
+    })
+    await waitFor(() => {
+      const url = lastLogUrl()
+      expect(url.searchParams.has("user")).toBe(false)
+      expect(url.searchParams.has("date_from")).toBe(false)
+      expect(url.searchParams.has("date_to")).toBe(false)
+    })
+
+    fireEvent.change(screen.getByTestId("admin-access-log-event-filter"), {
+      target: { value: "logout" },
+    })
+    await waitFor(() => {
+      expect(lastLogUrl().searchParams.get("event")).toBe("logout")
+    })
+    fireEvent.click(screen.getByTestId("admin-access-log-clear"))
+    await waitFor(() => {
+      const url = lastLogUrl()
+      expect(url.searchParams.has("user")).toBe(false)
+      expect(url.searchParams.has("event")).toBe(false)
+      expect(url.searchParams.has("date_from")).toBe(false)
+      expect(url.searchParams.has("date_to")).toBe(false)
+      expect(url.searchParams.get("offset")).toBe("0")
+      expect(url.searchParams.get("limit")).toBe("50")
+    })
+  })
+
+  it("pages with the returned limit and shows the range", async () => {
+    installFetch({ secured: true, me: systemAdminMe(), total: 80 })
+    renderAccessLogPage()
+    await screen.findByTestId("admin-access-log-table")
+
+    expect(screen.getByText("Showing 1\u20132 of 80")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }))
+    await waitFor(() => {
+      expect(lastLogUrl().searchParams.get("offset")).toBe("50")
+      expect(lastLogUrl().searchParams.get("limit")).toBe("50")
+    })
+    expect(screen.getByText("Showing 51\u201352 of 80")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Previous" })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }))
+    await waitFor(() => {
+      expect(lastLogUrl().searchParams.get("offset")).toBe("0")
+    })
+  })
+
+  it("disables Next on the last page", async () => {
+    installFetch({ secured: true, me: systemAdminMe() })
+    renderAccessLogPage()
+    await screen.findByTestId("admin-access-log-table")
+    expect(screen.getByText("Showing 1\u20132 of 2")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled()
+  })
+
+  it("shows the filtered empty state instead of the unfiltered copy", async () => {
+    installFetch({
+      secured: true,
+      me: systemAdminMe(),
+      accessLog: (url) =>
+        url.searchParams.get("event") === "login_failed"
+          ? { data: [], total: 0 }
+          : { data: ROWS, total: ROWS.length },
+    })
+    renderAccessLogPage()
+    await screen.findByTestId("admin-access-log-table")
+
+    fireEvent.change(screen.getByTestId("admin-access-log-event-filter"), {
+      target: { value: "login_failed" },
+    })
+    expect(await screen.findByText("No events match these filters")).toBeTruthy()
+    expect(screen.getByText("Clear filters to see the full log.")).toBeTruthy()
+    expect(screen.queryByText("No security events yet")).toBeNull()
+    expect(screen.queryByTestId("admin-access-log-table")).toBeNull()
+    expect(screen.getAllByRole("button", { name: "Clear filters" }).length).toBeGreaterThan(1)
   })
 })
