@@ -188,10 +188,11 @@ function mockFetch(options: {
   bills?: RegisteredBillListItem[]
   history?: BillHistoryEnvelope | null
   historyStatus?: number
+  historyStatusesByRegistry?: Record<string, number>
   worksheet?: PaymentWorksheetEnvelope
   availableBills?: { id: string; name: string }[]
 }) {
-  const bills = options.bills ?? [BILL_ALPHA, BILL_BETA]
+  const billsState = [...(options.bills ?? [BILL_ALPHA, BILL_BETA])]
   const worksheet = options.worksheet ?? EMPTY_WORKSHEET
   const availableBills = options.availableBills ?? [
     { id: "99", name: "Trash service" },
@@ -233,6 +234,12 @@ function mockFetch(options: {
       )
     }
     if (url.match(/\/api\/payment-run\/bills\/\d+\/history/)) {
+      const match = url.match(/\/api\/payment-run\/bills\/(\d+)\/history/)
+      const registryId = match?.[1] ?? ""
+      const mappedStatus = options.historyStatusesByRegistry?.[registryId]
+      if (mappedStatus && mappedStatus >= 400) {
+        return new Response("not found", { status: mappedStatus })
+      }
       if (options.historyStatus && options.historyStatus >= 400) {
         return new Response("not found", { status: options.historyStatus })
       }
@@ -240,9 +247,18 @@ function mockFetch(options: {
         status: 200,
       })
     }
+    if (url.match(/\/api\/payment-run\/bills\/\d+$/) && method === "DELETE") {
+      const match = url.match(/\/api\/payment-run\/bills\/(\d+)$/)
+      const registryId = Number.parseInt(match?.[1] ?? "", 10)
+      const idx = billsState.findIndex((row) => row.registry_id === registryId)
+      if (idx >= 0) {
+        billsState.splice(idx, 1)
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    }
     if (url.includes("/api/payment-run/bills") && !url.includes("/history")) {
       billsFetchCalls += 1
-      return new Response(JSON.stringify({ data: bills }), { status: 200 })
+      return new Response(JSON.stringify({ data: billsState }), { status: 200 })
     }
     return new Response("not found", { status: 404 })
   })
@@ -340,6 +356,48 @@ describe("BillsDetailPage picker", () => {
     })
 
     expect(screen.getByText("Internet")).toBeTruthy()
+  })
+
+  it("shows delete action even when bill history fails to load", async () => {
+    mockFetch({
+      bills: [BILL_ALPHA],
+      historyStatusesByRegistry: { "1": 502 },
+    })
+    render(
+      <TestProviders initialEntry="/manage/bills/1">
+        <BillsDetailPage />
+      </TestProviders>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText(/Could not load bill history/i)).toBeTruthy()
+    })
+
+    expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy()
+  })
+
+  it("deletes selected bill after confirmation and navigates to next bill", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true)
+    mockFetch({ bills: [BILL_ALPHA, BILL_BETA] })
+    render(
+      <TestProviders initialEntry="/manage/bills/1">
+        <BillsDetailPage />
+      </TestProviders>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy()
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+
+    await waitFor(() => {
+      const activeLink = document.querySelector('a[href="/manage/bills/2"][aria-current="page"]')
+      expect(activeLink).toBeTruthy()
+      expect(screen.queryAllByText("Internet").length).toBeLessThanOrEqual(1)
+    })
+
+    expect(confirmSpy).toHaveBeenCalled()
   })
 })
 

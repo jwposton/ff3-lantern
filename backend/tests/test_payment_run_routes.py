@@ -1300,9 +1300,14 @@ def test_delete_bill_registry(monkeypatch, client, data_dir, payment_worksheet_e
     from main import app
     from routes.payment_run import get_firefly_client
 
+    calls: list[tuple[str, str]] = []
+
     class _DeleteGuard(FireflyClient):
-        async def fetch_bills(self, *args, **kwargs):
-            raise AssertionError("DELETE must not call Firefly")
+        async def delete_rule(self, rule_id: str):
+            calls.append(("rule", rule_id))
+
+        async def delete_bill(self, bill_id: str):
+            calls.append(("bill", bill_id))
 
     reg_id = asyncio.run(
         sidecar_db.insert_worksheet_registry(
@@ -1329,6 +1334,7 @@ def test_delete_bill_registry(monkeypatch, client, data_dir, payment_worksheet_e
         assert response.status_code == 200
         assert response.json() == {"ok": True}
         assert asyncio.run(sidecar_db.get_worksheet_registry(reg_id)) is None
+        assert calls == [("rule", "rule-del"), ("bill", "bill-del")]
     finally:
         app.dependency_overrides.pop(get_firefly_client, None)
 
@@ -2245,8 +2251,13 @@ def test_delete_bill_registry_cleans_worksheet_state(
     from routes.payment_run import get_firefly_client
 
     class _DeleteGuard(FireflyClient):
-        async def fetch_bills(self, *args, **kwargs):
-            raise AssertionError("DELETE must not call Firefly")
+        async def delete_rule(self, rule_id: str):
+            if rule_id != "rule-del-state":
+                raise AssertionError("unexpected rule id")
+
+        async def delete_bill(self, bill_id: str):
+            if bill_id != "bill-del-state":
+                raise AssertionError("unexpected bill id")
 
     reg_id = asyncio.run(
         sidecar_db.insert_worksheet_registry(
@@ -2281,6 +2292,93 @@ def test_delete_bill_registry_cleans_worksheet_state(
         assert response.status_code == 200
         rows = asyncio.run(sidecar_db.get_worksheet_state_for_month("2026-07"))
         assert not [r for r in rows if r["row_key"] == bill_row_key(reg_id)]
+    finally:
+        app.dependency_overrides.pop(get_firefly_client, None)
+
+
+def test_delete_bill_registry_treats_firefly_404_as_success(
+    monkeypatch, client, data_dir, payment_worksheet_env
+):
+    import asyncio
+
+    from main import app
+    from routes.payment_run import get_firefly_client
+
+    class _OrphanDeleteClient(FireflyClient):
+        async def delete_rule(self, rule_id: str):
+            return
+
+        async def delete_bill(self, bill_id: str):
+            return
+
+    reg_id = asyncio.run(
+        sidecar_db.insert_worksheet_registry(
+            {
+                "firefly_bill_id": "bill-orphan",
+                "worksheet_section": "bills",
+                "funding_bucket_key": "checking",
+                "amount_mode": "recurring",
+                "planned_sync": "fixed",
+                "payment_rail": "bank",
+                "rule_id": "rule-orphan",
+                "row_label": "Orphan row",
+            }
+        )
+    )
+    app.dependency_overrides[get_firefly_client] = lambda: _OrphanDeleteClient(
+        transport=httpx.MockTransport(lambda r: httpx.Response(500)),
+        base_url="https://firefly.example",
+        api_token="test-token",
+    )
+
+    try:
+        response = client.delete(f"/api/payment-run/bills/{reg_id}")
+        assert response.status_code == 200
+        assert asyncio.run(sidecar_db.get_worksheet_registry(reg_id)) is None
+    finally:
+        app.dependency_overrides.pop(get_firefly_client, None)
+
+
+def test_delete_bill_registry_keeps_registry_when_firefly_delete_fails(
+    monkeypatch, client, data_dir, payment_worksheet_env
+):
+    import asyncio
+
+    from main import app
+    from routes.payment_run import get_firefly_client
+
+    class _FailingDeleteClient(FireflyClient):
+        async def delete_rule(self, rule_id: str):
+            raise RuntimeError("Firefly API error 500: boom")
+
+        async def delete_bill(self, bill_id: str):
+            raise AssertionError("bill delete should not run after rule failure")
+
+    reg_id = asyncio.run(
+        sidecar_db.insert_worksheet_registry(
+            {
+                "firefly_bill_id": "bill-fail",
+                "worksheet_section": "bills",
+                "funding_bucket_key": "checking",
+                "amount_mode": "recurring",
+                "planned_sync": "fixed",
+                "payment_rail": "bank",
+                "rule_id": "rule-fail",
+                "row_label": "Failure row",
+            }
+        )
+    )
+    app.dependency_overrides[get_firefly_client] = lambda: _FailingDeleteClient(
+        transport=httpx.MockTransport(lambda r: httpx.Response(500)),
+        base_url="https://firefly.example",
+        api_token="test-token",
+    )
+
+    try:
+        response = client.delete(f"/api/payment-run/bills/{reg_id}")
+        assert response.status_code == 502
+        assert "Firefly API error 500: boom" in response.json()["detail"]
+        assert asyncio.run(sidecar_db.get_worksheet_registry(reg_id)) is not None
     finally:
         app.dependency_overrides.pop(get_firefly_client, None)
 

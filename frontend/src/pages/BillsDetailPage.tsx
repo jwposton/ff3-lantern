@@ -35,6 +35,7 @@ import { formatDisplayAmount, formatDisplayDate } from "@/lib/formatDisplay"
 import {
   billGroupsQueryKey,
   currentMonthKey,
+  deleteBillRegistry,
   externalLinksQueryKey,
   fetchAvailableBills,
   registerBill,
@@ -405,12 +406,14 @@ function BillDetailPanel({
   billsLoaded,
   onEditRegistration,
   onRowLabelSynced,
+  onDeleteRegistration,
 }: {
   registryId: string | undefined
   bills: RegisteredBillListItem[]
   billsLoaded: boolean
   onEditRegistration?: (bill: RegisteredBillListItem) => void
   onRowLabelSynced?: (registryId: number, rowLabel: string) => void
+  onDeleteRegistration?: (bill: RegisteredBillListItem) => void
 }) {
   const parsedId =
     registryId != null ? Number.parseInt(registryId, 10) : Number.NaN
@@ -502,13 +505,40 @@ function BillDetailPanel({
       )}
 
       {historyError && (
-        <div className="rounded-lg border border-destructive/50 bg-card p-4 space-y-3">
-          <p className="text-destructive text-sm">
-            Could not load bill history. Try again.
-          </p>
-          <Button variant="outline" size="sm" onClick={() => refetchHistory()}>
-            Try again
-          </Button>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-xl font-semibold">
+              {selectedBill?.row_label ?? "Bill"}
+            </h2>
+            {selectedBill && onEditRegistration ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onEditRegistration(selectedBill)}
+              >
+                Edit registration
+              </Button>
+            ) : null}
+            {selectedBill && onDeleteRegistration ? (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => onDeleteRegistration(selectedBill)}
+              >
+                Delete
+              </Button>
+            ) : null}
+          </div>
+          <div className="rounded-lg border border-destructive/50 bg-card p-4 space-y-3">
+            <p className="text-destructive text-sm">
+              Could not load bill history. Try again.
+            </p>
+            <Button variant="outline" size="sm" onClick={() => refetchHistory()}>
+              Try again
+            </Button>
+          </div>
         </div>
       )}
 
@@ -537,6 +567,16 @@ function BillDetailPanel({
                 onClick={() => onEditRegistration(selectedBill)}
               >
                 Edit registration
+              </Button>
+            ) : null}
+            {selectedBill && onDeleteRegistration ? (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => onDeleteRegistration(selectedBill)}
+              >
+                Delete
               </Button>
             ) : null}
             {billUrl ? (
@@ -724,6 +764,37 @@ export function BillsDetailPage() {
     }
   }
 
+  async function handleDeleteRegistration(bill: RegisteredBillListItem) {
+    const billName = bill.row_label?.trim() || "this bill"
+    const confirmed = window.confirm(
+      `Delete ${billName}?\n\nLantern will remove this registration, delete the Firefly subscription, and delete its link rule. Existing transactions stay as they are.`,
+    )
+    if (!confirmed) return
+
+    try {
+      await deleteBillRegistry(bill.registry_id)
+      await queryClient.invalidateQueries({ queryKey: paymentRunQueryKey(month) })
+      await queryClient.invalidateQueries({ queryKey: registeredBillsQueryKey() })
+      await queryClient.invalidateQueries({ queryKey: billGroupsQueryKey() })
+      await queryClient.invalidateQueries({ queryKey: externalLinksQueryKey() })
+      const refreshed = await refetchBills()
+      const nextBills = refreshed.data?.data ?? []
+      const nextTarget = nextBills.find((row) => row.registry_id !== bill.registry_id)
+      if (nextTarget) {
+        navigate(`/manage/bills/${nextTarget.registry_id}`)
+      } else {
+        navigate("/manage/bills")
+      }
+      toast.success(`${billName} deleted`)
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not delete bill registration.",
+      )
+    }
+  }
+
   if (!healthPending && health && !health.payment_worksheet_enabled) {
     return <Navigate to="/" replace />
   }
@@ -797,6 +868,7 @@ export function BillsDetailPage() {
           billsLoaded={!billsPending}
           onEditRegistration={(bill) => void openEditRegistration(bill)}
           onRowLabelSynced={handleRowLabelSynced}
+          onDeleteRegistration={(bill) => void handleDeleteRegistration(bill)}
         />
       </div>
 

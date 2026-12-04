@@ -1438,10 +1438,23 @@ async def delete_bill_registry(
     registry_id: int,
     _: None = Depends(require_payment_worksheet),
     __: int = Depends(require_permission("bills", "write")),
+    client: FireflyClient = Depends(get_firefly_client),
 ):
     existing = await sidecar_db.get_worksheet_registry(registry_id)
     if existing is None:
         raise HTTPException(status_code=404, detail="Registry row not found.")
+    rule_id = str(existing.get("rule_id") or "").strip()
+    if rule_id:
+        try:
+            await client.delete_rule(rule_id)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+    firefly_bill_id = str(existing.get("firefly_bill_id") or "").strip()
+    if firefly_bill_id:
+        try:
+            await client.delete_bill(firefly_bill_id)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
     await sidecar_db.delete_worksheet_registry(registry_id)
     await sidecar_db.delete_worksheet_state_for_row_key(bill_row_key(registry_id))
     return {"ok": True}

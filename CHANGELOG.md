@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.3] - 2026-12-04
+
+### Added
+
+- **Bill registration delete** — Bills detail now includes a confirmed **Delete** action that removes the registration from Lantern, deletes the linked Firefly subscription and stored link rule (treating already-deleted Firefly records as success), and keeps existing transactions unchanged (#166)
+
 ## [3.0.2] - 2026-12-04
 
 ### Fixed
@@ -577,7 +583,8 @@ First stable release: self-hosted Firefly III analytics with production Docker d
 
 - Firefly API token stays server-side only; CORS restricted to configured origins
 
-[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.0.2...HEAD
+[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.0.3...HEAD
+[3.0.3]: https://github.com/jwposton/ff3-lantern/compare/v3.0.2...v3.0.3
 [3.0.2]: https://github.com/jwposton/ff3-lantern/compare/v3.0.1...v3.0.2
 [3.0.1]: https://github.com/jwposton/ff3-lantern/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/jwposton/ff3-lantern/compare/v2.6.4...v3.0.0
