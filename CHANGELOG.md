@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-03
+
 ### Security
 
 - **Backend RBAC enforcement** — when `FF3LANTERN_AUTH_MODE` is `local` or `oidc`, API routes enforce role permissions; worksheet refresh and bill discover scan are allowed at read level; adopt, ignore, and discover settings require bill discover write; system admin bypasses checks; `none` mode is unchanged (#134)
@@ -561,7 +563,8 @@ First stable release: self-hosted Firefly III analytics with production Docker d
 
 - Firefly API token stays server-side only; CORS restricted to configured origins
 
-[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v2.6.4...HEAD
+[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/jwposton/ff3-lantern/compare/v2.6.4...v3.0.0
 [2.6.4]: https://github.com/jwposton/ff3-lantern/compare/v2.6.3...v2.6.4
 [2.6.3]: https://github.com/jwposton/ff3-lantern/compare/v2.6.2...v2.6.3
 [2.6.2]: https://github.com/jwposton/ff3-lantern/compare/v2.6.1...v2.6.2
