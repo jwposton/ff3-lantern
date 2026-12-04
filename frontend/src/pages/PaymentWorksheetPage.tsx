@@ -66,6 +66,23 @@ import {
   OPEN_ALL_WARN_THRESHOLD,
 } from "@/lib/portalLinkWorksheet"
 
+function notifyPortalsOpened(opened: number, requested: number) {
+  if (opened === 0) {
+    toast.error(
+      "Your browser blocked the portal tabs. Allow pop-ups for this site and try again.",
+    )
+    return
+  }
+  if (opened < requested) {
+    toast.warning(
+      `Opened ${opened} of ${requested} tabs. Allow pop-ups for this site to open the rest.`,
+      { duration: 6000 },
+    )
+    return
+  }
+  toast.success(`Opened ${opened} tabs`, { duration: 4000 })
+}
+
 function formatRefreshedAt(value: string | null | undefined): string {
   if (!value) return "Not refreshed this month"
   const date = new Date(value)
@@ -154,8 +171,7 @@ export function PaymentWorksheetPage() {
       setPendingOpenUrls(portalUrls)
       return
     }
-    openPortalUrls(portalUrls)
-    toast.success(`Opened ${portalUrls.length} tabs`, { duration: 4000 })
+    notifyPortalsOpened(openPortalUrls(portalUrls), portalUrls.length)
   }
 
   if (searchParams.get("configure") === "1") {
@@ -745,10 +761,10 @@ export function PaymentWorksheetPage() {
               onClick={(event) => {
                 event.preventDefault()
                 if (!pendingOpenUrls) return
-                openPortalUrls(pendingOpenUrls)
-                toast.success(`Opened ${pendingOpenUrls.length} tabs`, {
-                  duration: 4000,
-                })
+                notifyPortalsOpened(
+                  openPortalUrls(pendingOpenUrls),
+                  pendingOpenUrls.length,
+                )
                 setPendingOpenUrls(null)
               }}
             >

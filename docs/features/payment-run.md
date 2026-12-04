@@ -371,7 +371,11 @@ For **intermittent** bills on the **Bills** worksheet section only (not liabilit
 | **Due subtotals** | Include forecast-populated Due (always on; no optional toggle). |
 | **Planned subtotals** | Exclude forecast — planned totals unchanged. |
 
-**Seasonal detection** uses **date clustering only** (no category-name rules): requires **2 full calendar years** of linked payments; an active month needs payments in **≥2 distinct years**. Off-season months → `unlikely`. Suggested amount = mean of up to **3** most recent in-season payments (minimum **2** payments in scope).
+**Cadence** comes from linked payment dates. A monthly repeat on the Firefly bill does not override that pattern. A longer repeat (quarterly, half-year, or yearly) is a minimum wait from the last charge, so a bill switched from monthly to yearly is not due again until that anniversary, for the amount of the last charge. A month is **likely** when the next charge falls in the month or is already overdue, and **unlikely** before then. The suggested amount is the mean of up to **3** recent charges, unless a longer repeat applies, and refresh writes that amount into Due.
+
+**Recurring** bills with a yearly, half-year, or quarterly repeat use the same anniversary rule. Months between charges stay at **$0** instead of the min/max midpoint.
+
+**Seasonal detection** uses **date clustering only** (no category-name rules): requires **2 full calendar years** of linked payments and at least **3** calendar months that each have payments in **≥2 distinct years**. One repeated month is not a season. Off-season months → `unlikely`. Suggested amount = mean of up to **3** most recent in-season payments (minimum **2** payments in scope).
 
 **Bill detail echo** (`/manage/bills/:registryId`): history GET embeds a read-only **Worksheet forecast for {current month}** card (same backend engine). Month anchor is **current calendar month** (`app_clock`), not the worksheet month selector. No apply/edit actions on detail — confirm Due on the payment worksheet.
 

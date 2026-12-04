@@ -116,7 +116,7 @@ def test_fewer_than_two_payments_unknown() -> None:
     assert resolve_intermittent_owed(forecast, [_row("2026-01-10", "400.00")], "2026-07") == "0.00"
 
 
-def test_irregular_non_seasonal_emits_possible() -> None:
+def test_irregular_non_seasonal_populates_owed_when_gap_has_elapsed() -> None:
     rows = [
         _row("2026-01-05", "150.00"),
         _row("2026-02-19", "175.00"),
@@ -125,12 +125,14 @@ def test_irregular_non_seasonal_emits_possible() -> None:
     forecast = compute_intermittent_bill_forecast(
         rows,
         month="2026-07",
-        repeat_freq=None,
+        repeat_freq="monthly",
         today=date(2026, 7, 15),
     )
-    assert forecast["likelihood"] == "possible"
+    assert forecast["likelihood"] == "likely"
+    assert forecast["cadence_label"] == "irregular"
     assert forecast["suggested_amount"] is not None
     assert "planned_amount" not in forecast
+    assert resolve_intermittent_owed(forecast, rows, "2026-07") == forecast["suggested_amount"]
 
 
 def test_monthly_repeat_freq_lookback_months_12_even_with_24mo_rows() -> None:
@@ -390,6 +392,72 @@ def test_car_insurance_july_unlikely_after_june_payment() -> None:
     assert forecast["likelihood"] == "unlikely"
     assert forecast["suggested_amount"] is None
     assert forecast["cadence_label"] in {"irregular-off-cycle", "quarterly-off-cycle", "monthly-off-cycle"}
+
+
+def test_car_insurance_december_likely_from_observed_gaps_not_monthly_repeat() -> None:
+    """Uneven gaps stay irregular. A monthly repeat does not change the observed cadence."""
+    rows = car_insurance_uat_rows()
+    forecast = compute_intermittent_bill_forecast(
+        rows,
+        month="2026-12",
+        repeat_freq="monthly",
+        today=date(2026, 12, 4),
+    )
+    unset = compute_intermittent_bill_forecast(
+        rows,
+        month="2026-12",
+        repeat_freq=None,
+        today=date(2026, 12, 4),
+    )
+    assert forecast == unset
+    assert forecast["likelihood"] == "likely"
+    assert forecast["cadence_label"] == "irregular"
+    assert forecast["suggested_amount"] == "619.56"
+    assert resolve_intermittent_owed(forecast, rows, "2026-12") == "619.56"
+
+
+def test_plex_yearly_repeat_skips_december_after_may_payment() -> None:
+    """Old monthly charges must not keep a bill due every month once it is yearly."""
+    rows = [
+        _row("2025-12-18", "38.45"),
+        _row("2026-04-18", "38.45"),
+        _row("2026-05-25", "402.13"),
+    ]
+    december = compute_intermittent_bill_forecast(
+        rows,
+        month="2026-12",
+        repeat_freq="yearly",
+        today=date(2026, 12, 4),
+    )
+    assert december["likelihood"] == "unlikely"
+    assert december["suggested_amount"] is None
+    assert resolve_intermittent_owed(december, rows, "2026-12") == "0.00"
+    anniversary = compute_intermittent_bill_forecast(
+        rows,
+        month="2027-05",
+        repeat_freq="yearly",
+        today=date(2027, 5, 1),
+    )
+    assert anniversary["likelihood"] == "likely"
+    assert anniversary["suggested_amount"] == "402.13"
+    assert resolve_intermittent_owed(anniversary, rows, "2027-05") == "402.13"
+
+
+def test_propane_december_unlikely_after_november_payment() -> None:
+    rows = live_propane_uat_rows() + [
+        _row("2026-08-17", "236.40"),
+        _row("2026-10-23", "146.42"),
+        _row("2026-11-27", "85.76"),
+    ]
+    forecast = compute_intermittent_bill_forecast(
+        rows,
+        month="2026-12",
+        repeat_freq="monthly",
+        today=date(2026, 12, 4),
+    )
+    assert forecast["likelihood"] == "unlikely"
+    assert forecast["suggested_amount"] is None
+    assert resolve_intermittent_owed(forecast, rows, "2026-12") == "0.00"
 
 
 def test_car_insurance_june_unlikely_when_already_posted() -> None:

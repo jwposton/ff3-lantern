@@ -15,6 +15,7 @@ from payment_worksheet_bills import (
     build_bill_link_rule_body,
     build_rule_update_body,
     compute_bill_owed_from_firefly,
+    compute_bill_owed_from_linked_payments,
     compute_recurring_bill_owed,
     find_link_rules_for_bill,
     link_to_bill_action_value,
@@ -141,6 +142,31 @@ def test_resolve_firefly_bill_amounts_mirrors_single_value():
 def test_compute_recurring_bill_owed_uses_average():
     assert compute_recurring_bill_owed("80.00", "100.00") == "90.00"
     assert compute_recurring_bill_owed("50.00", "50.00") == "50.00"
+    assert compute_recurring_bill_owed("36.53", "422.24") == "229.38"
+
+
+def test_yearly_recurring_off_month_is_zero_not_min_max_midpoint():
+    rows = [
+        {"date": "2025-12-18", "amount": "38.45"},
+        {"date": "2026-05-25", "amount": "402.13"},
+    ]
+    ff_bill = {"amount_min": "36.53", "amount_max": "422.24", "repeat_freq": "yearly"}
+    december = compute_bill_owed_from_linked_payments(
+        rows,
+        ff_bill=ff_bill,
+        amount_mode="recurring",
+        repeat_freq="yearly",
+        month="2026-12",
+    )
+    assert december == "0.00"
+    anniversary = compute_bill_owed_from_linked_payments(
+        rows,
+        ff_bill=ff_bill,
+        amount_mode="recurring",
+        repeat_freq="yearly",
+        month="2027-05",
+    )
+    assert anniversary == "402.13"
 
 
 def test_compute_bill_owed_from_firefly_intermittent_is_zero():

@@ -808,13 +808,8 @@ describe("PaymentWorksheetPage", () => {
     expect(windowOpenSpy).toHaveBeenCalledWith(
       "https://bank.example.com",
       "_blank",
-      "noopener,noreferrer",
     )
-    expect(windowOpenSpy).toHaveBeenCalledWith(
-      "https://cc.example.com",
-      "_blank",
-      "noopener,noreferrer",
-    )
+    expect(windowOpenSpy).toHaveBeenCalledWith("https://cc.example.com", "_blank")
     expect(toastSuccess).toHaveBeenCalledWith("Opened 2 tabs", { duration: 4000 })
   })
 

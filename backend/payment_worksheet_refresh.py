@@ -21,6 +21,7 @@ from payment_worksheet_bills import (
 )
 from payment_worksheet_bill_forecast import (
     compute_intermittent_bill_forecast,
+    explicit_period_months,
     resolve_intermittent_owed,
     same_month_posted_payment,
 )
@@ -502,7 +503,9 @@ async def run_refresh(
                 else:
                     owed = "0.00"
         else:
-            start, end = bill_amount_due_fetch_window()
+            repeat_freq = ff_bill.get("repeat_freq")
+            lookback_months = 16 if explicit_period_months(repeat_freq) else 4
+            start, end = bill_amount_due_fetch_window(lookback_months=lookback_months)
             try:
                 linked_rows = await client.fetch_bill_transactions(
                     str(bill_id), start, end
@@ -518,6 +521,8 @@ async def run_refresh(
                 linked_rows,
                 ff_bill=ff_bill,
                 amount_mode=str(reg.get("amount_mode") or "recurring"),
+                repeat_freq=repeat_freq,
+                month=month,
             )
         bill_name = str(ff_bill.get("name") or reg.get("row_label") or "")
         rule_sync_status = None

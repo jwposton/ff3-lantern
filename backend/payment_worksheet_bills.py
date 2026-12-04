@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 from urllib.parse import urlparse
@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 import app_clock
 import sidecar_db
 from firefly_client import FireflyClient, firefly_public_base_url
+from payment_worksheet_bill_forecast import explicit_period_months
 from payment_worksheet_bill_history import (
     bill_amount_due_fetch_window,
     bill_history_date_window,
@@ -410,16 +411,81 @@ def compute_bill_owed_from_firefly(
     return compute_recurring_bill_owed(amount_min, amount_max)
 
 
+def _safe_amount(value: Any) -> Decimal:
+    try:
+        return Decimal(str(value or "0").replace(",", ""))
+    except (InvalidOperation, ValueError):
+        return Decimal("0")
+
+
+def _payment_date(value: Any) -> date | None:
+    raw = str(value or "")[:10]
+    if len(raw) < 10:
+        return None
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
+def compute_periodic_recurring_owed(
+    rows: list[dict[str, Any]],
+    *,
+    month: str,
+    period_months: int,
+) -> str:
+    """Due on the anniversary of the last charge, or the amount posted this month.
+
+    Yearly (and other longer repeats) must not fall back to the min/max midpoint
+    in the months between charges.
+    """
+    posted = Decimal("0")
+    for row in rows:
+        if str(row.get("date") or "")[:7] != month:
+            continue
+        posted += _safe_amount(row.get("amount")).copy_abs()
+    if posted > 0:
+        return f"{posted.quantize(Decimal('0.01'))}"
+
+    last_date: date | None = None
+    last_total = Decimal("0")
+    for row in rows:
+        parsed = _payment_date(row.get("date"))
+        amount = _safe_amount(row.get("amount")).copy_abs()
+        if parsed is None or amount <= 0:
+            continue
+        if last_date is None or parsed > last_date:
+            last_date = parsed
+            last_total = amount
+        elif parsed == last_date:
+            last_total += amount
+    if last_date is None:
+        return "0.00"
+    elapsed = (int(month[:4]) - last_date.year) * 12 + (int(month[5:7]) - last_date.month)
+    if elapsed <= 0 or elapsed % period_months != 0:
+        return "0.00"
+    return f"{last_total.quantize(Decimal('0.01'))}"
+
+
 def compute_bill_owed_from_linked_payments(
     rows: list[dict[str, Any]],
     *,
     ff_bill: dict[str, Any],
     amount_mode: str,
     months: int = 3,
+    repeat_freq: str | None = None,
+    month: str | None = None,
 ) -> str:
-    """Worksheet amount due: trailing monthly average, else Firefly min/max midpoint."""
+    """Worksheet amount due: schedule anniversary, else trailing average, else midpoint."""
     if amount_mode == "intermittent":
         return "0.00"
+    period_months = explicit_period_months(repeat_freq)
+    if period_months and month:
+        return compute_periodic_recurring_owed(
+            rows,
+            month=month,
+            period_months=period_months,
+        )
     average = compute_trailing_monthly_average(rows, months=months)
     if average is not None:
         return f"{average}"

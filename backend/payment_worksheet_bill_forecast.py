@@ -1,13 +1,14 @@
 """Deterministic intermittent bill forecast for payment worksheet (#95).
 
-Intermittent forecast treats linked payment gap history as the authoritative cadence
-source; Firefly ``repeat_freq`` is used only when gap classification is irregular.
+Cadence and amount come only from linked payment history. Firefly repeat frequency
+is ignored: intermittent bills are due when the observed gap says a charge falls
+in the worksheet month (or is already overdue), for the average of recent charges.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -31,15 +32,6 @@ _MONTH_LABELS = (
     "Nov",
     "Dec",
 )
-
-_FIREFLY_REPEAT_FREQ: dict[str, str] = {
-    "monthly": "monthly",
-    "quarterly": "quarterly",
-    "weekly": "biweekly",
-    "yearly": "annual",
-    "half-yearly": "annual",
-}
-
 
 def _decimal_amount(value: Any) -> Decimal:
     if value is None or value == "":
@@ -72,20 +64,7 @@ def _payment_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return payments
 
 
-def _avg_gap_days(payments: list[dict[str, Any]]) -> float:
-    dates = sorted(
-        parsed
-        for parsed in (_parse_row_date(row.get("date")) for row in payments)
-        if parsed is not None
-    )
-    if len(dates) < 2:
-        return 0.0
-    gaps = [(dates[index + 1] - dates[index]).days for index in range(len(dates) - 1)]
-    return sum(gaps) / len(gaps)
-
-
-def _recent_gap_days(payments: list[dict[str, Any]], *, max_gaps: int = 3) -> list[int]:
-    """Most recent payment intervals (newest gaps last)."""
+def _gap_days(payments: list[dict[str, Any]]) -> list[int]:
     dates = sorted(
         parsed
         for parsed in (_parse_row_date(row.get("date")) for row in payments)
@@ -93,8 +72,33 @@ def _recent_gap_days(payments: list[dict[str, Any]], *, max_gaps: int = 3) -> li
     )
     if len(dates) < 2:
         return []
-    gaps = [(dates[index + 1] - dates[index]).days for index in range(len(dates) - 1)]
-    return gaps[-max_gaps:]
+    return [(dates[index + 1] - dates[index]).days for index in range(len(dates) - 1)]
+
+
+def _recent_gap_days(payments: list[dict[str, Any]], *, max_gaps: int = 3) -> list[int]:
+    """Most recent payment intervals (newest gaps last)."""
+    return _gap_days(payments)[-max_gaps:]
+
+
+def _median_gap_days(payments: list[dict[str, Any]]) -> float | None:
+    gaps = _gap_days(payments)
+    if not gaps:
+        return None
+    ordered = sorted(gaps)
+    mid = len(ordered) // 2
+    if len(ordered) % 2 == 1:
+        return float(ordered[mid])
+    return (ordered[mid - 1] + ordered[mid]) / 2
+
+
+def _typical_gap_days(payments: list[dict[str, Any]]) -> float | None:
+    """Observed interval: a stable recent pair, otherwise the median gap."""
+    recent_gaps = _recent_gap_days(payments)
+    if len(recent_gaps) >= 2 and _recent_gaps_are_regular(recent_gaps):
+        return sum(recent_gaps[-2:]) / 2
+    if len(recent_gaps) == 1:
+        return float(recent_gaps[0])
+    return _median_gap_days(payments)
 
 
 def _recent_gaps_are_regular(gaps: list[int], *, tolerance: float = 0.4) -> bool:
@@ -107,36 +111,18 @@ def _recent_gaps_are_regular(gaps: list[int], *, tolerance: float = 0.4) -> bool
     return abs(earlier - latest) / max(earlier, latest) <= tolerance
 
 
-def _infer_gap_cadence_freq(
-    payments: list[dict[str, Any]],
-    *,
-    repeat_freq: str | None = None,
-) -> str:
-    """Infer cadence from payment gaps; recent intervals win over full-history average."""
+def _infer_gap_cadence_freq(payments: list[dict[str, Any]]) -> str:
+    """Infer cadence from payment gaps. A single odd interval does not reset the pattern."""
     recent_gaps = _recent_gap_days(payments)
     if len(recent_gaps) >= 2 and _recent_gaps_are_regular(recent_gaps):
         recent_avg = sum(recent_gaps[-2:]) / 2
         recent_freq = _classify_freq(recent_avg)
         if recent_freq != "irregular":
             return recent_freq
-    if recent_gaps:
-        tail_freq = _classify_freq(recent_gaps[-1])
-        if tail_freq != "irregular":
-            return tail_freq
-    full_freq = _classify_freq(_avg_gap_days(payments))
-    if full_freq != "irregular":
-        return full_freq
-    normalized = _normalize_repeat_freq(repeat_freq)
-    return normalized if normalized else "irregular"
-
-
-def _normalize_repeat_freq(repeat_freq: str | None) -> str | None:
-    if repeat_freq is None:
-        return None
-    normalized = str(repeat_freq).strip().lower()
-    if not normalized:
-        return None
-    return _FIREFLY_REPEAT_FREQ.get(normalized, normalized)
+    typical = _typical_gap_days(payments)
+    if typical is None:
+        return "irregular"
+    return _classify_freq(typical)
 
 
 def _rows_in_window(
@@ -190,8 +176,10 @@ def detect_seasonal_active_months(
     active_months = sorted(
         month for month, years in month_years.items() if len(years) >= 2
     )
+    # One repeated calendar month is not a season (an annual bill, or a single
+    # overlapping delivery). Require a cluster of months that each recur.
     detected = (
-        len(active_months) > 0
+        len(active_months) >= 3
         and len(active_months) < 12
         and len(years_with_data) >= 2
     )
@@ -365,6 +353,23 @@ _CADENCE_PERIOD_MONTHS: dict[str, int] = {
     "quarterly": 3,
 }
 
+_EXPLICIT_PERIOD_MONTHS: dict[str, int] = {
+    "quarterly": 3,
+    "half-year": 6,
+    "half-yearly": 6,
+    "semiannual": 6,
+    "yearly": 12,
+    "annual": 12,
+}
+
+
+def explicit_period_months(repeat_freq: str | None) -> int | None:
+    """Months implied by a repeat longer than monthly. Monthly itself is not a floor."""
+    normalized = str(repeat_freq or "").strip().lower().replace("_", "-")
+    if not normalized:
+        return None
+    return _EXPLICIT_PERIOD_MONTHS.get(normalized)
+
 
 def _min_recent_gap_days(payments: list[dict[str, Any]]) -> int | None:
     gaps = _recent_gap_days(payments)
@@ -386,6 +391,91 @@ def _is_too_soon_after_last_payment(
         return False
     days_since = (today - last).days
     return days_since < int(min_gap * 0.85)
+
+
+def _cadence_period_months(freq: str) -> int:
+    if freq == "biweekly":
+        return 0
+    return _CADENCE_PERIOD_MONTHS.get(freq, 0)
+
+
+def _payments_on_date(payments: list[dict[str, Any]], payment_date: date) -> list[dict[str, Any]]:
+    matched: list[dict[str, Any]] = []
+    for row in payments:
+        row_date = _parse_row_date(row.get("date"))
+        if row_date == payment_date:
+            matched.append(row)
+    return matched
+
+
+def _forecast_lengthened_schedule(
+    payments: list[dict[str, Any]],
+    *,
+    month: str,
+    period_months: int,
+    seasonal: dict[str, Any],
+    last_payment_date: str | None,
+) -> dict[str, Any]:
+    """Due only on the anniversary of the last charge, for that charge's amount.
+
+    Used when the operator set a longer repeat than the older gaps show, so a
+    switch from monthly to yearly does not keep forecasting every month.
+    """
+    label = {3: "quarterly", 6: "semiannual", 12: "annual"}.get(period_months, "annual")
+    lookback_months = 24 if period_months >= 12 else 12
+    last = _parse_row_date(last_payment_date)
+    worksheet_year = int(month.split("-", 1)[0])
+    worksheet_month = _worksheet_month_number(month)
+    elapsed = (
+        _months_between_calendar(last, worksheet_year, worksheet_month)
+        if last is not None
+        else 0
+    )
+    if last is None or elapsed <= 0 or elapsed % period_months != 0:
+        return _off_cycle_forecast(
+            month,
+            lookback_months=lookback_months,
+            seasonal=seasonal,
+            cadence_label=f"{label}-off-month",
+            last_payment_date=last_payment_date,
+        )
+    same_day = _payments_on_date(payments, last)
+    total = sum((_decimal_amount(row.get("amount")).copy_abs() for row in same_day), Decimal("0"))
+    if total <= 0:
+        return _base_forecast(
+            month,
+            likelihood="unknown",
+            suggested_amount=None,
+            basis=None,
+            n=0,
+            lookback_months=lookback_months,
+            seasonal=seasonal,
+            cadence_label=label,
+            last_payment_date=last_payment_date,
+        )
+    return _base_forecast(
+        month,
+        likelihood="likely",
+        suggested_amount=_format_decimal(total),
+        basis="last_payment",
+        n=len(same_day),
+        lookback_months=lookback_months,
+        seasonal=seasonal,
+        cadence_label=label,
+        last_payment_date=last_payment_date,
+    )
+
+
+def _is_observed_gap_due_month(
+    last_payment: date,
+    *,
+    typical_gap_days: float,
+    worksheet_year: int,
+    worksheet_month: int,
+) -> bool:
+    """True when the next charge, projected from the observed gap, is in this month or overdue."""
+    expected = last_payment + timedelta(days=int(round(typical_gap_days)))
+    return (worksheet_year, worksheet_month) >= (expected.year, expected.month)
 
 
 def _is_periodic_cadence_due_month(
@@ -456,12 +546,31 @@ def compute_intermittent_bill_forecast(
     repeat_freq: str | None,
     today: date | None = None,
 ) -> dict[str, Any]:
-    """Pure forecast dict for the worksheet month (WS-04–WS-06)."""
+    """Pure forecast dict for the worksheet month (WS-04–WS-06).
+
+    Cadence follows observed payment gaps. A repeat longer than that pattern
+    (quarterly, half-year, yearly) is a minimum wait from the last charge, so an
+    explicit yearly setting is not kept on an old monthly rhythm.
+    """
     if today is None:
         today = app_clock.today()
     payments = _payment_rows(rows)
     seasonal = detect_seasonal_active_months(payments, today=today)
     last_payment_date = _last_payment_date(payments)
+
+    explicit_months = explicit_period_months(repeat_freq)
+    if explicit_months and payments:
+        observed_months = 0
+        if len(payments) >= 2:
+            observed_months = _cadence_period_months(_infer_gap_cadence_freq(payments))
+        if explicit_months > observed_months:
+            return _forecast_lengthened_schedule(
+                payments,
+                month=month,
+                period_months=explicit_months,
+                seasonal=seasonal,
+                last_payment_date=last_payment_date,
+            )
 
     if len(payments) < 2:
         return _base_forecast(
@@ -476,7 +585,7 @@ def compute_intermittent_bill_forecast(
             last_payment_date=last_payment_date,
         )
 
-    freq = _infer_gap_cadence_freq(payments, repeat_freq=repeat_freq)
+    freq = _infer_gap_cadence_freq(payments)
     lookback_months = _resolve_lookback_months(
         freq=freq,
         seasonal_detected=bool(seasonal["detected"]),
@@ -676,6 +785,26 @@ def compute_intermittent_bill_forecast(
             last_payment_date=last_payment_date,
         )
 
+    last_parsed = _parse_row_date(last_payment_date)
+    typical_gap = _typical_gap_days(payments)
+    worksheet_year = int(month.split("-", 1)[0])
+    if (
+        last_parsed is None
+        or typical_gap is None
+        or not _is_observed_gap_due_month(
+            last_parsed,
+            typical_gap_days=typical_gap,
+            worksheet_year=worksheet_year,
+            worksheet_month=worksheet_month,
+        )
+    ):
+        return _off_cycle_forecast(
+            month,
+            lookback_months=lookback_months,
+            seasonal=seasonal,
+            cadence_label="irregular-off-cycle",
+            last_payment_date=last_payment_date,
+        )
     suggested_amount, n = _mean_last_n(scoped)
     if suggested_amount is None:
         return _base_forecast(
@@ -689,21 +818,9 @@ def compute_intermittent_bill_forecast(
             cadence_label=cadence_label,
             last_payment_date=last_payment_date,
         )
-    if _is_too_soon_after_last_payment(
-        payments,
-        last_payment_date=last_payment_date,
-        today=today,
-    ):
-        return _off_cycle_forecast(
-            month,
-            lookback_months=lookback_months,
-            seasonal=seasonal,
-            cadence_label="irregular-off-cycle",
-            last_payment_date=last_payment_date,
-        )
     return _base_forecast(
         month,
-        likelihood="possible",
+        likelihood="likely",
         suggested_amount=suggested_amount,
         basis="mean_last_n",
         n=n,

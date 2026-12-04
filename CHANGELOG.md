@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Open all portals** — the Bill Pay header action opens every configured portal tab; browsers were keeping only the first one (#127)
+- **Intermittent bill forecast** — Due follows the observed gap between charges and the average of those charges; a monthly repeat on the Firefly bill no longer forces a charge every month, and a likely month is filled in on refresh (#95)
+- **Yearly bill Due** — a bill set to yearly, half-year, or quarterly stays at $0 until the next anniversary of the last charge, instead of the midpoint of its amount range (#95)
+
 ## [3.0.0] - 2026-12-03
 
 ### Security

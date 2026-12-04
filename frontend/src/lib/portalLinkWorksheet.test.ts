@@ -289,8 +289,14 @@ describe("openPortalUrls", () => {
     vi.restoreAllMocks()
   })
 
-  it("opens each URL synchronously with noopener,noreferrer", () => {
-    const openSpy = vi.spyOn(window, "open").mockReturnValue({} as Window)
+  it("opens each URL in its own tab and clears opener", () => {
+    const handles = [{ opener: window }, { opener: window }, { opener: window }]
+    let call = 0
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => {
+      const handle = handles[call]
+      call += 1
+      return handle as unknown as Window
+    })
     const urls = [
       "https://one.example.com",
       "https://two.example.com",
@@ -301,23 +307,24 @@ describe("openPortalUrls", () => {
 
     expect(count).toBe(3)
     expect(openSpy).toHaveBeenCalledTimes(3)
-    expect(openSpy).toHaveBeenNthCalledWith(
-      1,
-      "https://one.example.com",
-      "_blank",
-      "noopener,noreferrer",
-    )
-    expect(openSpy).toHaveBeenNthCalledWith(
-      2,
-      "https://two.example.com",
-      "_blank",
-      "noopener,noreferrer",
-    )
-    expect(openSpy).toHaveBeenNthCalledWith(
-      3,
-      "https://three.example.com",
-      "_blank",
-      "noopener,noreferrer",
-    )
+    expect(openSpy).toHaveBeenNthCalledWith(1, "https://one.example.com", "_blank")
+    expect(openSpy).toHaveBeenNthCalledWith(2, "https://two.example.com", "_blank")
+    expect(openSpy).toHaveBeenNthCalledWith(3, "https://three.example.com", "_blank")
+    expect(handles.every((handle) => handle.opener === null)).toBe(true)
+  })
+
+  it("skips URLs the browser blocks and still opens the rest", () => {
+    vi.spyOn(window, "open").mockImplementation((url: string) => {
+      if (url.includes("two")) return null
+      return { opener: window } as unknown as Window
+    })
+
+    expect(
+      openPortalUrls([
+        "https://one.example.com",
+        "https://two.example.com",
+        "https://three.example.com",
+      ]),
+    ).toBe(2)
   })
 })

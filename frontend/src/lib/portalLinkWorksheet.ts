@@ -67,8 +67,18 @@ export function collectOpenAllPortalUrls(
 export function openPortalUrls(urls: string[]): number {
   let opened = 0
   for (const url of urls) {
-    const handle = window.open(url, "_blank", "noopener,noreferrer")
-    if (handle) opened += 1
+    // Chrome and Safari allow only the first window.open in a click when
+    // "noopener" or "noreferrer" is in windowFeatures, so Open all portals
+    // would open a single tab. Open without those flags, then drop opener
+    // so the new tab cannot navigate this page.
+    const handle = window.open(url, "_blank")
+    if (!handle) continue
+    try {
+      handle.opener = null
+    } catch {
+      // A cross-origin handle can reject the write; the tab is still open.
+    }
+    opened += 1
   }
   return opened
 }
