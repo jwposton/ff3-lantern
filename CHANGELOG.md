@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.2] - 2026-12-04
+
 ### Fixed
 
 - **Open all portals** — the Bill Pay header action now opens blank tabs first, then sends each tab to its portal URL so browsers do not collapse the action to one tab (#127)
@@ -575,7 +577,8 @@ First stable release: self-hosted Firefly III analytics with production Docker d
 
 - Firefly API token stays server-side only; CORS restricted to configured origins
 
-[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.0.1...HEAD
+[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.0.2...HEAD
+[3.0.2]: https://github.com/jwposton/ff3-lantern/compare/v3.0.1...v3.0.2
 [3.0.1]: https://github.com/jwposton/ff3-lantern/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/jwposton/ff3-lantern/compare/v2.6.4...v3.0.0
 [2.6.4]: https://github.com/jwposton/ff3-lantern/compare/v2.6.3...v2.6.4
