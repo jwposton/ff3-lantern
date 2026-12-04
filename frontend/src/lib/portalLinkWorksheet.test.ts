@@ -289,8 +289,12 @@ describe("openPortalUrls", () => {
     vi.restoreAllMocks()
   })
 
-  it("opens each URL in its own tab and clears opener", () => {
-    const handles = [{ opener: window }, { opener: window }, { opener: window }]
+  it("opens a blank tab for each URL, then navigates it and clears opener", () => {
+    const handles = [
+      { opener: window, location: { replace: vi.fn() } },
+      { opener: window, location: { replace: vi.fn() } },
+      { opener: window, location: { replace: vi.fn() } },
+    ]
     let call = 0
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => {
       const handle = handles[call]
@@ -307,16 +311,26 @@ describe("openPortalUrls", () => {
 
     expect(count).toBe(3)
     expect(openSpy).toHaveBeenCalledTimes(3)
-    expect(openSpy).toHaveBeenNthCalledWith(1, "https://one.example.com", "_blank")
-    expect(openSpy).toHaveBeenNthCalledWith(2, "https://two.example.com", "_blank")
-    expect(openSpy).toHaveBeenNthCalledWith(3, "https://three.example.com", "_blank")
+    expect(openSpy).toHaveBeenNthCalledWith(1, "", "_blank")
+    expect(openSpy).toHaveBeenNthCalledWith(2, "", "_blank")
+    expect(openSpy).toHaveBeenNthCalledWith(3, "", "_blank")
+    expect(handles[0].location.replace).toHaveBeenCalledWith("https://one.example.com")
+    expect(handles[1].location.replace).toHaveBeenCalledWith("https://two.example.com")
+    expect(handles[2].location.replace).toHaveBeenCalledWith("https://three.example.com")
     expect(handles.every((handle) => handle.opener === null)).toBe(true)
   })
 
   it("skips URLs the browser blocks and still opens the rest", () => {
-    vi.spyOn(window, "open").mockImplementation((url) => {
-      if (String(url).includes("two")) return null
-      return { opener: window } as unknown as Window
+    const handles = [
+      { opener: window, location: { replace: vi.fn() } },
+      null,
+      { opener: window, location: { replace: vi.fn() } },
+    ]
+    let call = 0
+    vi.spyOn(window, "open").mockImplementation(() => {
+      const handle = handles[call]
+      call += 1
+      return handle as unknown as Window | null
     })
 
     expect(

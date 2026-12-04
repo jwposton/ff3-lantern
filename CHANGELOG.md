@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Open all portals** — the Bill Pay header action now opens blank tabs first, then sends each tab to its portal URL so browsers do not collapse the action to one tab (#127)
+
 ## [3.0.1] - 2026-12-04
 
 ### Fixed

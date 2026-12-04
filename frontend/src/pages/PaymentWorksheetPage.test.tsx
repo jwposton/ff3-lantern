@@ -462,9 +462,13 @@ describe("PaymentWorksheetPage", () => {
   let windowOpenSpy: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
-    windowOpenSpy = vi.spyOn(window, "open").mockReturnValue({} as Window) as ReturnType<
-      typeof vi.fn
-    >
+    windowOpenSpy = vi.spyOn(window, "open").mockImplementation(
+      () =>
+        ({
+          opener: window,
+          location: { replace: vi.fn() },
+        }) as unknown as Window,
+    ) as ReturnType<typeof vi.fn>
     toastSuccess.mockClear()
   })
 
@@ -805,11 +809,7 @@ describe("PaymentWorksheetPage", () => {
     fireEvent.click(screen.getByTestId("worksheet-open-all-portals"))
 
     expect(windowOpenSpy).toHaveBeenCalledTimes(2)
-    expect(windowOpenSpy).toHaveBeenCalledWith(
-      "https://bank.example.com",
-      "_blank",
-    )
-    expect(windowOpenSpy).toHaveBeenCalledWith("https://cc.example.com", "_blank")
+    expect(windowOpenSpy).toHaveBeenCalledWith("", "_blank")
     expect(toastSuccess).toHaveBeenCalledWith("Opened 2 tabs", { duration: 4000 })
   })
 
