@@ -314,8 +314,8 @@ describe("openPortalUrls", () => {
   })
 
   it("skips URLs the browser blocks and still opens the rest", () => {
-    vi.spyOn(window, "open").mockImplementation((url: string) => {
-      if (url.includes("two")) return null
+    vi.spyOn(window, "open").mockImplementation((url) => {
+      if (String(url).includes("two")) return null
       return { opener: window } as unknown as Window
     })
 
