@@ -264,3 +264,29 @@ def test_infer_per_role_budget_overrides_when_budgets_differ():
     assert profile["split"]["budget"] is None
     assert components["principal"]["budget"] == "Debt"
     assert components["interest"]["budget"] == "Interest"
+
+
+def test_infer_ignores_loan_draw_deposits():
+    splits = _split_history() + [
+        {
+            "journal_id": "900",
+            "type": "deposit",
+            "amount": "5000.00",
+            "description": "HappenBank payoff Chase",
+            "date": "2026-07-12",
+            "source_id": "42",
+            "destination_id": "3",
+            "destination_type": "Asset account",
+            "destination_role": "Credit card",
+        }
+    ]
+    profile = infer_loan_profile(
+        splits,
+        account_id="42",
+        liability_name="Mortgage",
+        accounts=ACCOUNTS,
+    )
+    assert profile is not None
+    assert profile["match"]["source_account_id"] == "7"
+    assert profile["match"]["expected_amount"] == "427.18"
+    assert profile["match"]["description_contains"] == "Loan Provider"

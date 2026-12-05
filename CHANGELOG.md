@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Liability payments** — a loan draw, including a loan that pays a credit card, no longer shows up as a payment on that liability. Only money paid into the liability is listed (#169)
+
 ## [3.0.3] - 2026-12-04
 
 ### Added

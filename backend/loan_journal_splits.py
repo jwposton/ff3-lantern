@@ -33,22 +33,20 @@ def liability_principal_legs(
     journal_splits: list[dict[str, Any]],
     account_id: str,
 ) -> list[dict[str, Any]]:
-    """Splits that post a payment into this liability account.
+    """Splits that pay down this liability (the liability is the destination).
 
-    Most Firefly transfers use destination_id = liability. Some journals record
-    the inflow on the liability leg with source_id = liability and a positive amount.
+    Firefly records a paydown with the liability as the destination: checking
+    to liability is a withdrawal, and a gift paydown is a deposit onto the
+    liability. A draw is the opposite. The liability is the source and the
+    destination is an asset or expense. A loan paying a credit card is a
+    deposit of that shape, and it increases the amount owed.
     """
     liability_id = str(account_id)
-    legs: list[dict[str, Any]] = []
-    for split in journal_splits:
-        dest_id = str(split.get("destination_id") or "")
-        source_id = str(split.get("source_id") or "")
-        if dest_id == liability_id:
-            legs.append(split)
-            continue
-        if source_id == liability_id and decimal_amount(split.get("amount")) > 0:
-            legs.append(split)
-    return legs
+    return [
+        split
+        for split in journal_splits
+        if str(split.get("destination_id") or "") == liability_id
+    ]
 
 
 def sibling_legs(

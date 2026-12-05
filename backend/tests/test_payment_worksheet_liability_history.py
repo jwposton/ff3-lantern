@@ -192,6 +192,43 @@ def test_unconfigured_profile_still_returns_liability_only_payments():
     assert rows[0]["interest"] == "0.00"
 
 
+def test_loan_draw_to_credit_card_is_not_a_payment():
+    """A deposit from the liability to a card increases the loan. It is not a paydown."""
+    splits = [
+        {
+            "journal_id": "800",
+            "type": "deposit",
+            "amount": "2500.00",
+            "description": "HappenBank payoff Chase",
+            "date": "2026-07-02",
+            "source_id": "42",
+            "destination_id": "3",
+            "source_type": "Loan",
+            "destination_type": "Asset account",
+            "destination_role": "Credit card",
+        },
+        {
+            "journal_id": "801",
+            "type": "withdrawal",
+            "amount": "427.18",
+            "description": "Mortgage July",
+            "date": "2026-07-10",
+            "source_id": "1",
+            "destination_id": "42",
+        },
+    ]
+    rows = build_liability_history_transactions(
+        splits,
+        account_id="42",
+        loan_profile={"enabled": False},
+        liability_attrs=_liability_attrs(),
+        accounts=ACCOUNTS,
+    )
+    assert len(rows) == 1
+    assert rows[0]["journal_id"] == "801"
+    assert rows[0]["amount"] == "427.18"
+
+
 def test_ignores_journals_without_liability_split():
     splits = [
         {
