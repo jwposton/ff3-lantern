@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  monthlyReconciliationBars,
   selectReconciliationRows,
   summarizeReconciliation,
 } from "./reconciliation"
@@ -119,6 +120,33 @@ describe("reconciliation filters", () => {
       received: 25,
       difference: -30,
     })
+  })
+
+  it("fills every month in the range, including months with no activity", () => {
+    const selected = selectReconciliationRows(
+      [
+        row({ amount: "40.00", date: "2026-03-02", budget: "Reimbursable" }),
+        row({
+          journal_id: "2",
+          type: "deposit",
+          category: "Reimbursement",
+          amount: "15.00",
+          date: "2026-05-04",
+        }),
+      ],
+      {
+        out_budgets: ["Reimbursable"],
+        out_categories: [],
+        in_categories: ["Reimbursement"],
+      },
+    )
+    expect(
+      monthlyReconciliationBars(selected, "2026-03-01", "2026-05-31"),
+    ).toEqual([
+      { month: "2026-03", spent: 40, received: 0 },
+      { month: "2026-04", spent: 0, received: 0 },
+      { month: "2026-05", spent: 0, received: 15 },
+    ])
   })
 
   it("treats an empty side as zero", () => {

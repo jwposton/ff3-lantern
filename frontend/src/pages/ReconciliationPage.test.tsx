@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter } from "react-router-dom"
@@ -7,6 +7,10 @@ import { MemoryRouter } from "react-router-dom"
 import { AuthProvider } from "@/context/AuthContext"
 import { DateRangeProvider } from "@/context/DateRangeContext"
 import { ReconciliationPage } from "./ReconciliationPage"
+
+vi.mock("@/components/TwoSeriesBarChart", () => ({
+  TwoSeriesBarChart: ({ title }: { title: string }) => <div>{title}</div>,
+}))
 
 const RANGE = { start: "2026-03-01", end: "2026-03-31" }
 
@@ -138,5 +142,25 @@ describe("ReconciliationPage", () => {
     expect(screen.getAllByText("$40.00").length).toBeGreaterThan(0)
     expect(screen.getAllByText("$25.00").length).toBeGreaterThan(0)
     expect(screen.getByText("-$15.00")).toBeTruthy()
+    expect(screen.getByText("Spent and received by month")).toBeTruthy()
+  })
+
+  it("filters category options as the user types", async () => {
+    mockFetch({ checks: [] })
+    render(
+      <TestProviders>
+        <ReconciliationPage />
+      </TestProviders>,
+    )
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Add check" })).toBeTruthy()
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Add check" }))
+    const inSearch = screen.getByLabelText("Search in categories")
+    const inFieldset = inSearch.closest("fieldset")
+    expect(inFieldset?.textContent).toContain("DemandChain Expense")
+    fireEvent.change(inSearch, { target: { value: "reimb" } })
+    expect(inFieldset?.textContent).toContain("Reimbursement")
+    expect(inFieldset?.textContent).not.toContain("DemandChain Expense")
   })
 })

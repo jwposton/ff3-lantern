@@ -2,6 +2,7 @@ import { useMemo, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ExternalLink } from "lucide-react"
 
+import { TwoSeriesBarChart } from "@/components/TwoSeriesBarChart"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -24,6 +25,7 @@ import {
   updateReconciliationCheck,
 } from "@/lib/reconciliationApi"
 import {
+  monthlyReconciliationBars,
   selectReconciliationRows,
   summarizeReconciliation,
   type ReconciliationCheck,
@@ -40,6 +42,7 @@ function formatMoney(value: number): string {
 
 function NameMultiSelect({
   label,
+  searchLabel,
   emptyLabel,
   options,
   value,
@@ -47,20 +50,37 @@ function NameMultiSelect({
   onChange,
 }: {
   label: string
+  searchLabel: string
   emptyLabel: string
   options: string[]
   value: string[]
   disabled: boolean
   onChange: (next: string[]) => void
 }) {
+  const [query, setQuery] = useState("")
+  const needle = query.trim().toLocaleLowerCase()
+  const visible = needle
+    ? options.filter((name) => name.toLocaleLowerCase().includes(needle))
+    : options
+
   return (
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium">{label}</legend>
+      <input
+        type="search"
+        aria-label={searchLabel}
+        placeholder="Search"
+        className="border-input bg-background h-8 w-full rounded-md border px-2 text-sm"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
       <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border p-2">
         {options.length === 0 ? (
           <p className="text-muted-foreground text-xs">{emptyLabel}</p>
+        ) : visible.length === 0 ? (
+          <p className="text-muted-foreground text-xs">No matches.</p>
         ) : (
-          options.map((name) => {
+          visible.map((name) => {
             const checked = value.includes(name)
             return (
               <label key={name} className="flex items-center gap-2 text-sm">
@@ -123,6 +143,10 @@ export function ReconciliationPage() {
     )
   }, [selected, txQuery.data?.data])
   const totals = summarizeReconciliation(rows)
+  const bars = useMemo(
+    () => monthlyReconciliationBars(rows, start, end),
+    [rows, start, end],
+  )
   const fireflyBaseUrl = txQuery.data?.firefly_base_url
 
   function startCreate() {
@@ -232,6 +256,7 @@ export function ReconciliationPage() {
             <div className="grid gap-4 md:grid-cols-3">
               <NameMultiSelect
                 label="Out budgets"
+                searchLabel="Search out budgets"
                 emptyLabel="No budgets loaded."
                 options={budgetNames}
                 value={draftOutBudgets}
@@ -240,6 +265,7 @@ export function ReconciliationPage() {
               />
               <NameMultiSelect
                 label="Out categories"
+                searchLabel="Search out categories"
                 emptyLabel="No categories loaded."
                 options={categoryNames}
                 value={draftOutCategories}
@@ -248,6 +274,7 @@ export function ReconciliationPage() {
               />
               <NameMultiSelect
                 label="In categories"
+                searchLabel="Search in categories"
                 emptyLabel="No categories loaded."
                 options={categoryNames}
                 value={draftIn}
@@ -320,6 +347,15 @@ export function ReconciliationPage() {
               </Card>
             ))}
           </div>
+          <TwoSeriesBarChart
+            title="Spent and received by month"
+            months={bars.map((bar) => bar.month)}
+            firstLabel="Spent"
+            secondLabel="Received"
+            firstValues={bars.map((bar) => bar.spent)}
+            secondValues={bars.map((bar) => bar.received)}
+            loading={txQuery.isPending}
+          />
           <Card>
             <CardHeader>
               <CardTitle>Transactions</CardTitle>

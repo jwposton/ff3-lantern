@@ -1,3 +1,4 @@
+import { enumerateMonths, monthKey } from "@/lib/trends"
 import type { OmniRow } from "@/types/NormalizedTransaction"
 
 export type ReconciliationCheck = {
@@ -19,6 +20,12 @@ export type ReconciliationTotals = {
   spent: number
   received: number
   difference: number
+}
+
+export type ReconciliationMonthBar = {
+  month: string
+  spent: number
+  received: number
 }
 
 function parseAmount(amount: string | null): number {
@@ -80,4 +87,23 @@ export function summarizeReconciliation(
     received,
     difference: received - spent,
   }
+}
+
+export function monthlyReconciliationBars(
+  rows: ReconciliationTableRow[],
+  start: string,
+  end: string,
+): ReconciliationMonthBar[] {
+  const months = enumerateMonths(start, end)
+  const byMonth = new Map(
+    months.map((month) => [month, { month, spent: 0, received: 0 }]),
+  )
+  for (const row of rows) {
+    const bucket = byMonth.get(monthKey(row.date))
+    if (!bucket) continue
+    const amount = parseAmount(row.amount)
+    if (row.side === "spent") bucket.spent += amount
+    else bucket.received += amount
+  }
+  return months.map((month) => byMonth.get(month)!)
 }

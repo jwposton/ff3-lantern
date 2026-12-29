@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Reconciliation monthly chart** — each check shows spent and received bars by month for the selected date range (#172)
+- **Reconciliation list search** — budget and category pickers filter as you type (#172)
+
 ### Fixed
 
 - **Reimbursement Report delta** — Delta is reimbursed minus expenses, so it is positive when reimbursements exceed spending for the selected period (#171)
