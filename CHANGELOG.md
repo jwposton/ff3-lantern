@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-29
+
 ### Changed
 
 - **Reconciliation out side** — a check can count spent withdrawals by budget, category, or both; received deposits still match categories (#170)
@@ -602,7 +604,8 @@ First stable release: self-hosted Firefly III analytics with production Docker d
 
 - Firefly API token stays server-side only; CORS restricted to configured origins
 
-[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.1.0...HEAD
+[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.1.1...HEAD
+[3.1.1]: https://github.com/jwposton/ff3-lantern/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/jwposton/ff3-lantern/compare/v3.0.4...v3.1.0
 [3.0.4]: https://github.com/jwposton/ff3-lantern/compare/v3.0.3...v3.0.4
 [3.0.3]: https://github.com/jwposton/ff3-lantern/compare/v3.0.2...v3.0.3
