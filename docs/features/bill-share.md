@@ -30,7 +30,7 @@ Loan-split principal, interest, and escrow are separate journals after a split. 
 
 ## Report
 
-A line is included when the anchor party's share is greater than zero. Bill total stays the full bill even when a party column is off. Column switches are stored per anchor. Show transactions lists the journals that add up to each category row.
+A line is included when the anchor party's share is greater than zero. Bill total stays the full bill even when a party column is off. Column switches are stored per anchor. Show transactions lists the journals that add up to each category row. A range longer than one month prints month subtotals in a separate table; those rows are not categories.
 
 Issued PDFs are stored under the Lantern data directory. Downloading a library row returns the same file after later fraction or pin edits. Issuing the same period again creates a new library row.
 

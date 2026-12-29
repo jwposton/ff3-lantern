@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Bill Share month subtotals** — a multi-month Report lists month totals in their own table with month names, and the category list stays a single count of each bill (#175)
+
 ## [3.2.0] - 2026-12-29
 
 ### Added

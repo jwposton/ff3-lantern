@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   displayFraction,
+  formatBillShareMonth,
   periodForPreset,
   rebalanceShares,
 } from "./billShare"
@@ -16,6 +17,10 @@ describe("bill share helpers", () => {
   it("shows 1/1 Self when a category has no rule", () => {
     expect(displayFraction({}, "self", "self", false)).toBe("1/1")
     expect(displayFraction({}, "spouse", "self", false)).toBe("")
+  })
+
+  it("formats a month key as a month name", () => {
+    expect(formatBillShareMonth("2026-10")).toBe("October 2026")
   })
 
   it("keeps a journal row summed to the bill when a party share changes", () => {

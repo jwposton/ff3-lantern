@@ -124,6 +124,13 @@ export function periodForPreset(
   return { start: iso(monthStart(lastMonth)), end: iso(monthEnd(lastMonth)) }
 }
 
+export function formatBillShareMonth(monthKey: string): string {
+  const [year, month] = monthKey.split("-")
+  const date = new Date(Number(year), Number(month) - 1, 1)
+  if (Number.isNaN(date.getTime())) return monthKey
+  return date.toLocaleDateString("en-US", { month: "long", year: "numeric" })
+}
+
 export function formatMoney(value: string | number | null | undefined): string {
   const parsed = typeof value === "number" ? value : Number.parseFloat(String(value ?? "0"))
   if (!Number.isFinite(parsed)) return "$0.00"

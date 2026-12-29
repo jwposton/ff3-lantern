@@ -22,6 +22,30 @@ def _money(value: Any) -> str:
         return str(value)
 
 
+_MONTH_NAMES = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
+
+
+def _month_label(month_key: str) -> str:
+    try:
+        year, month = str(month_key).split("-", 1)
+        return f"{_MONTH_NAMES[int(month) - 1]} {year}"
+    except (TypeError, ValueError, IndexError):
+        return str(month_key)
+
+
 def render_statement_pdf(statement: dict[str, Any], *, issued_at: str, issuer: str) -> bytes:
     lines = _statement_lines(statement, issued_at=issued_at, issuer=issuer)
     pages = _paginate(lines, lines_per_page=48)
@@ -44,17 +68,29 @@ def _statement_lines(
         f"Transactions: {'shown' if statement.get('show_transactions') else 'hidden'}",
         f"Issued: {issued_at} by {issuer}",
         "",
-        _row(headers, widths=_widths(len(included))),
-        "-" * 92,
     ]
-    for month in statement.get("months") or []:
-        month_values = [month["month"], _money(month["bill_total"])] + [
-            _money((month.get("totals") or {}).get(party["id"], "0"))
-            for party in included
-        ]
-        lines.append(_row(month_values, widths=_widths(len(included))))
-    if statement.get("months"):
+    months = statement.get("months") or []
+    if months:
+        lines.append("Month subtotals")
+        lines.append(
+            _row(
+                ["Month", "Bill total"] + [party["name"] for party in included],
+                widths=_widths(len(included)),
+            )
+        )
+        for month in months:
+            month_values = [
+                _month_label(month["month"]),
+                _money(month["bill_total"]),
+            ] + [
+                _money((month.get("totals") or {}).get(party["id"], "0"))
+                for party in included
+            ]
+            lines.append(_row(month_values, widths=_widths(len(included))))
         lines.append("-" * 92)
+        lines.append("Categories")
+    lines.append(_row(headers, widths=_widths(len(included))))
+    lines.append("-" * 92)
     for category in statement.get("categories") or []:
         values = [category["category"], _money(category["bill_total"])] + [
             _money((category.get("totals") or {}).get(party["id"], "0"))
