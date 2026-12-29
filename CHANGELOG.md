@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-29
+
 ### Added
 
 - **Bill Share** — parties, category fractions, and journal pins attribute each expense across Self, Spouse, Kids, and any other parties; Report issues a frozen PDF statement for an anchor party (#160)
@@ -625,7 +627,8 @@ First stable release: self-hosted Firefly III analytics with production Docker d
 
 - Firefly API token stays server-side only; CORS restricted to configured origins
 
-[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.1.3...HEAD
+[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/jwposton/ff3-lantern/compare/v3.1.3...v3.2.0
 [3.1.3]: https://github.com/jwposton/ff3-lantern/compare/v3.1.2...v3.1.3
 [3.1.2]: https://github.com/jwposton/ff3-lantern/compare/v3.1.1...v3.1.2
 [3.1.1]: https://github.com/jwposton/ff3-lantern/compare/v3.1.0...v3.1.1
