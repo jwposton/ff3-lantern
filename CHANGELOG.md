@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.2] - 2026-12-29
+
 ### Changed
 
 - **Bill Share Save rule** — the Categories button highlights when a row’s fractions have unsaved edits (#177)
@@ -637,7 +639,8 @@ First stable release: self-hosted Firefly III analytics with production Docker d
 
 - Firefly API token stays server-side only; CORS restricted to configured origins
 
-[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.2.1...HEAD
+[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.2.2...HEAD
+[3.2.2]: https://github.com/jwposton/ff3-lantern/compare/v3.2.1...v3.2.2
 [3.2.1]: https://github.com/jwposton/ff3-lantern/compare/v3.2.0...v3.2.1
 [3.2.0]: https://github.com/jwposton/ff3-lantern/compare/v3.1.3...v3.2.0
 [3.1.3]: https://github.com/jwposton/ff3-lantern/compare/v3.1.2...v3.1.3
