@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.1] - 2026-12-29
+
 ### Fixed
 
 - **Bill Share month subtotals** — a multi-month Report lists month totals in their own table with month names, and the category list stays a single count of each bill (#175)
@@ -631,7 +633,8 @@ First stable release: self-hosted Firefly III analytics with production Docker d
 
 - Firefly API token stays server-side only; CORS restricted to configured origins
 
-[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.2.0...HEAD
+[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.2.1...HEAD
+[3.2.1]: https://github.com/jwposton/ff3-lantern/compare/v3.2.0...v3.2.1
 [3.2.0]: https://github.com/jwposton/ff3-lantern/compare/v3.1.3...v3.2.0
 [3.1.3]: https://github.com/jwposton/ff3-lantern/compare/v3.1.2...v3.1.3
 [3.1.2]: https://github.com/jwposton/ff3-lantern/compare/v3.1.1...v3.1.2
