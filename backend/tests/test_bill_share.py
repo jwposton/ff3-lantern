@@ -47,6 +47,17 @@ JOURNALS = [
         "category": "Phone",
         "date": "2026-03-10",
     },
+    {
+        "journal_id": "13",
+        "transaction_journal_id": "1845",
+        "description": "Verizon",
+        "amount": "375.00",
+        "type": "withdrawal",
+        "source_type": "Asset account",
+        "destination_type": "Expense account",
+        "category": "Cell",
+        "date": "2026-04-04",
+    },
 ]
 
 
@@ -353,6 +364,36 @@ def test_hide_order_and_report_anchor(client):
     kids_categories = [row["category"] for row in kids["categories"]]
     assert "Groceries" in kids_categories
     assert "Cell" not in kids_categories
+
+
+def test_multi_month_report_month_totals_match_category_total(client):
+    client.put(
+        "/api/bill-share/category-fractions",
+        json={"category": "Cell", "fractions": {"self": "2/5", "spouse": "3/5"}},
+    )
+    report = client.get(
+        "/api/bill-share/report",
+        params={
+            "start": "2026-03-01",
+            "end": "2026-04-30",
+            "anchor_party_id": "spouse",
+            "included_party_ids": "self,spouse",
+        },
+    ).json()
+    assert [row["month"] for row in report["months"]] == ["2026-03", "2026-04"]
+    month_bill = sum(float(row["bill_total"]) for row in report["months"])
+    category_bill = sum(float(row["bill_total"]) for row in report["categories"])
+    assert month_bill == category_bill == float(report["bill_total"])
+    from bill_share_pdf import render_statement_pdf
+
+    pdf = render_statement_pdf(
+        report, issued_at="2026-04-30T00:00:00+00:00", issuer="Lantern"
+    )
+    text = pdf.decode("latin-1")
+    assert "Month subtotals" in text
+    assert "March 2026" in text
+    assert "April 2026" in text
+    assert "2026-03" not in text.split("Month subtotals", 1)[1].split("Categories", 1)[0]
 
 
 def test_issue_pdf_is_frozen_and_second_issue_is_new_row(client, data_dir):

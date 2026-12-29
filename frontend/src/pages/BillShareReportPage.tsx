@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/table"
 import { useCanWriteResource } from "@/hooks/useCanWriteResource"
 import {
+  formatBillShareMonth,
   formatMoney,
   periodForPreset,
   type PeriodPreset,
@@ -208,105 +209,141 @@ export function BillShareReportPage() {
       </div>
 
       {report ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              {report.anchor.name} · {report.start} to {report.end}
-            </CardTitle>
-            <p className="text-muted-foreground text-sm">
-              Parties included: {report.named_parties.join(", ")}. Bill total
-              stays the full bill when a party column is off.
-            </p>
-          </CardHeader>
-          <CardContent className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Category</TableHead>
-                  <TableHead className="text-right">Bill total</TableHead>
-                  {includedParties.map((party) => (
-                    <TableHead key={party.id} className="text-right">
-                      {party.name}
-                    </TableHead>
+        <>
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                {report.anchor.name} · {report.start} to {report.end}
+              </CardTitle>
+              <p className="text-muted-foreground text-sm">
+                Parties included: {report.named_parties.join(", ")}. Bill total
+                stays the full bill when a party column is off.
+              </p>
+            </CardHeader>
+          </Card>
+          {report.months.length > 0 ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Month subtotals</CardTitle>
+                <p className="text-muted-foreground text-sm">
+                  Each month adds up to the statement total.
+                </p>
+              </CardHeader>
+              <CardContent className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Month</TableHead>
+                      <TableHead className="text-right">Bill total</TableHead>
+                      {includedParties.map((party) => (
+                        <TableHead key={party.id} className="text-right">
+                          {party.name}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {report.months.map((month) => (
+                      <TableRow key={month.month}>
+                        <TableCell className="font-medium">
+                          {formatBillShareMonth(month.month)}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {formatMoney(month.bill_total)}
+                        </TableCell>
+                        {includedParties.map((party) => (
+                          <TableCell
+                            key={party.id}
+                            className="text-right tabular-nums"
+                          >
+                            {formatMoney(month.totals[party.id])}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          ) : null}
+          <Card>
+            <CardHeader>
+              <CardTitle>Categories</CardTitle>
+            </CardHeader>
+            <CardContent className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Category</TableHead>
+                    <TableHead className="text-right">Bill total</TableHead>
+                    {includedParties.map((party) => (
+                      <TableHead key={party.id} className="text-right">
+                        {party.name}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {report.categories.map((category) => (
+                    <Fragment key={category.category}>
+                      <TableRow>
+                        <TableCell className="font-medium">
+                          {category.category}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {formatMoney(category.bill_total)}
+                        </TableCell>
+                        {includedParties.map((party) => (
+                          <TableCell
+                            key={party.id}
+                            className="text-right tabular-nums"
+                          >
+                            {formatMoney(category.totals[party.id])}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                      {showTransactions
+                        ? category.journals.map((journal) => (
+                            <TableRow key={journal.transaction_journal_id}>
+                              <TableCell className="text-muted-foreground pl-6">
+                                {journal.date} {journal.description}
+                                {journal.pinned ? " · pin" : ""}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                {formatMoney(journal.amount)}
+                              </TableCell>
+                              {includedParties.map((party) => (
+                                <TableCell
+                                  key={party.id}
+                                  className="text-right tabular-nums"
+                                >
+                                  {formatMoney(journal.shares[party.id])}
+                                </TableCell>
+                              ))}
+                            </TableRow>
+                          ))
+                        : null}
+                    </Fragment>
                   ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {report.months.map((month) => (
-                  <TableRow key={month.month}>
-                    <TableCell className="font-medium">{month.month}</TableCell>
+                  <TableRow>
+                    <TableCell className="font-medium">Total</TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {formatMoney(month.bill_total)}
+                      {formatMoney(report.bill_total)}
                     </TableCell>
                     {includedParties.map((party) => (
                       <TableCell
                         key={party.id}
                         className="text-right tabular-nums"
                       >
-                        {formatMoney(month.totals[party.id])}
+                        {formatMoney(report.totals[party.id])}
                       </TableCell>
                     ))}
                   </TableRow>
-                ))}
-                {report.categories.map((category) => (
-                  <Fragment key={category.category}>
-                    <TableRow>
-                      <TableCell className="font-medium">
-                        {category.category}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatMoney(category.bill_total)}
-                      </TableCell>
-                      {includedParties.map((party) => (
-                        <TableCell
-                          key={party.id}
-                          className="text-right tabular-nums"
-                        >
-                          {formatMoney(category.totals[party.id])}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                    {showTransactions
-                      ? category.journals.map((journal) => (
-                          <TableRow key={journal.transaction_journal_id}>
-                            <TableCell className="text-muted-foreground pl-6">
-                              {journal.date} {journal.description}
-                              {journal.pinned ? " · pin" : ""}
-                            </TableCell>
-                            <TableCell className="text-right tabular-nums">
-                              {formatMoney(journal.amount)}
-                            </TableCell>
-                            {includedParties.map((party) => (
-                              <TableCell
-                                key={party.id}
-                                className="text-right tabular-nums"
-                              >
-                                {formatMoney(journal.shares[party.id])}
-                              </TableCell>
-                            ))}
-                          </TableRow>
-                        ))
-                      : null}
-                  </Fragment>
-                ))}
-                <TableRow>
-                  <TableCell className="font-medium">Total</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatMoney(report.bill_total)}
-                  </TableCell>
-                  {includedParties.map((party) => (
-                    <TableCell
-                      key={party.id}
-                      className="text-right tabular-nums"
-                    >
-                      {formatMoney(report.totals[party.id])}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </>
       ) : null}
 
       <Card>
