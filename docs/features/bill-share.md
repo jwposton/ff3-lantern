@@ -11,7 +11,7 @@ The sidebar group **Bill Share** has three tabs:
 | Tab | Purpose |
 |---|---|
 | Parties | Add, rename, reorder, and remove parties. Self can be renamed and cannot be removed. |
-| Categories | Unanchored editor for a period: drag order, hide, fractions, and journal pins. |
+| Categories | Unanchored editor for a period: drag order, hide, fractions, and journal pins. Save rule highlights while a row’s fractions have unsaved edits. |
 | Report | One statement. Pick a period and an anchor party. Issue a frozen PDF. |
 
 Read permission opens Report and downloads issued PDFs. Write permission edits parties, fractions, pins, order, hide, and issues a PDF.

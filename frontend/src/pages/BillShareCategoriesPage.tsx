@@ -19,6 +19,7 @@ import {
   formatMoney,
   periodForPreset,
   rebalanceShares,
+  type BillShareCategoryRow,
   type BillShareJournal,
   type PeriodPreset,
 } from "@/lib/billShare"
@@ -103,6 +104,29 @@ export function BillShareCategoriesPage() {
     return shareDrafts[journal.transaction_journal_id] ?? journal.shares
   }
 
+  function savedFractions(row: BillShareCategoryRow): Record<string, string> {
+    return Object.fromEntries(
+      parties.map((party) => [
+        party.id,
+        displayFraction(row.fractions, party.id, selfId, row.has_rule),
+      ]),
+    )
+  }
+
+  function categoryFractions(row: BillShareCategoryRow): Record<string, string> {
+    return fractionDrafts[row.category] ?? savedFractions(row)
+  }
+
+  function categoryRuleDirty(
+    row: BillShareCategoryRow,
+    drafts: Record<string, string>,
+  ): boolean {
+    const saved = savedFractions(row)
+    return parties.some(
+      (party) => (drafts[party.id] ?? "") !== (saved[party.id] ?? ""),
+    )
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -164,19 +188,8 @@ export function BillShareCategoriesPage() {
             </TableHeader>
             <TableBody>
               {visible.map((row) => {
-                const drafts =
-                  fractionDrafts[row.category] ??
-                  Object.fromEntries(
-                    parties.map((party) => [
-                      party.id,
-                      displayFraction(
-                        row.fractions,
-                        party.id,
-                        selfId,
-                        row.has_rule,
-                      ),
-                    ]),
-                  )
+                const drafts = categoryFractions(row)
+                const ruleDirty = categoryRuleDirty(row, drafts)
                 return (
                   <Fragment key={row.category}>
                     <TableRow
@@ -243,7 +256,7 @@ export function BillShareCategoriesPage() {
                             <Button
                               type="button"
                               size="sm"
-                              variant="outline"
+                              variant={ruleDirty ? "default" : "outline"}
                               onClick={() =>
                                 run(async () => {
                                   const fractions = Object.fromEntries(
@@ -255,6 +268,11 @@ export function BillShareCategoriesPage() {
                                     row.category,
                                     fractions,
                                   )
+                                  setFractionDrafts((current) => {
+                                    const next = { ...current }
+                                    delete next[row.category]
+                                    return next
+                                  })
                                 })
                               }
                             >
