@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Bill Share** — parties, category fractions, and journal pins attribute each expense across Self, Spouse, Kids, and any other parties; Report issues a frozen PDF statement for an anchor party (#160)
+
 ## [3.1.3] - 2026-12-29
 
 ### Changed

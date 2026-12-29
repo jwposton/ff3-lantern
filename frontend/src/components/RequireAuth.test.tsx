@@ -17,6 +17,7 @@ function buildViewerPermissions(): Record<string, PermissionLevel> {
     bill_discover: "read",
     bills: "read",
     liabilities: "read",
+    bill_share: "read",
     categorize: "none",
     loans: "none",
     payment_setup: "none",

@@ -14,6 +14,9 @@ import { CashFlowMomPage } from "@/pages/CashFlowMomPage"
 import { SpendingMomPage } from "@/pages/SpendingMomPage"
 import { TransactionExplorerPage } from "@/pages/TransactionExplorerPage"
 import { ReimbursementReportPage } from "@/pages/ReimbursementReportPage"
+import { BillSharePartiesPage } from "@/pages/BillSharePartiesPage"
+import { BillShareCategoriesPage } from "@/pages/BillShareCategoriesPage"
+import { BillShareReportPage } from "@/pages/BillShareReportPage"
 import { CategorizePage } from "@/pages/CategorizePage"
 import { ReconciliationPage } from "@/pages/ReconciliationPage"
 import { LoansPage } from "@/pages/LoansPage"
@@ -68,6 +71,18 @@ export const router = createBrowserRouter([
       {
         path: "reports/reimbursement",
         element: guard("reports", <ReimbursementReportPage />),
+      },
+      {
+        path: "bill-share/parties",
+        element: guard("bill_share", <BillSharePartiesPage />),
+      },
+      {
+        path: "bill-share/categories",
+        element: guard("bill_share", <BillShareCategoriesPage />),
+      },
+      {
+        path: "bill-share/report",
+        element: guard("bill_share", <BillShareReportPage />),
       },
       {
         path: "manage/categorize",

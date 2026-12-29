@@ -69,6 +69,7 @@ def test_resources_catalog_matches_epic():
             "bill_discover",
             "bills",
             "liabilities",
+            "bill_share",
             "admin",
             "ops_cache",
         }
@@ -76,7 +77,7 @@ def test_resources_catalog_matches_epic():
     assert VALID_LEVELS == frozenset({"none", "read", "limited", "write"})
     assert SEED_LEVELS == frozenset({"none", "read"})
     assert "limited" not in SEED_LEVELS
-    assert len(VIEWER_READ_RESOURCES) == 7
+    assert len(VIEWER_READ_RESOURCES) == 8
     assert len(VIEWER_NONE_RESOURCES) == 5
     assert VIEWER_READ_RESOURCES == (
         "dashboard",
@@ -86,6 +87,7 @@ def test_resources_catalog_matches_epic():
         "bill_discover",
         "bills",
         "liabilities",
+        "bill_share",
     )
     assert VIEWER_NONE_RESOURCES == (
         "categorize",

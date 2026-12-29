@@ -14,6 +14,7 @@ RESOURCES = frozenset(
         "bill_discover",
         "bills",
         "liabilities",
+        "bill_share",
         "admin",
         "ops_cache",
     }
@@ -30,6 +31,7 @@ VIEWER_READ_RESOURCES: tuple[str, ...] = (
     "bill_discover",
     "bills",
     "liabilities",
+    "bill_share",
 )
 
 VIEWER_NONE_RESOURCES: tuple[str, ...] = (

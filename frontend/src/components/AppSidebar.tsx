@@ -19,6 +19,7 @@ import {
   TrendingUp,
   Users,
   Wallet,
+  Handshake,
   type LucideIcon,
 } from "lucide-react"
 import { useCallback, useMemo, useState } from "react"
@@ -166,6 +167,30 @@ const billPayNavItems: NavItem[] = [
     icon: LinkIcon,
     end: true,
     resource: "payment_setup",
+  },
+]
+
+const billShareNavItems: NavItem[] = [
+  {
+    to: "/bill-share/parties",
+    label: "Parties",
+    icon: Users,
+    end: true,
+    resource: "bill_share",
+  },
+  {
+    to: "/bill-share/categories",
+    label: "Categories",
+    icon: Tags,
+    end: true,
+    resource: "bill_share",
+  },
+  {
+    to: "/bill-share/report",
+    label: "Report",
+    icon: Handshake,
+    end: true,
+    resource: "bill_share",
   },
 ]
 
@@ -363,6 +388,27 @@ function AdminNavGroup() {
   )
 }
 
+function BillShareNavGroup({
+  items,
+}: {
+  items: readonly NavItem[]
+}) {
+  if (items.length === 0) {
+    return null
+  }
+
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel>Bill Share</SidebarGroupLabel>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          <NavItems items={items} />
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  )
+}
+
 function BillPayNavGroup({ items }: { items: readonly NavItem[] }) {
   if (items.length === 0) {
     return null
@@ -485,6 +531,8 @@ export function AppSidebar() {
   const { categorizeCount, loanSplitCount } = useManageQueueCounts()
   const { data: health } = useHealth()
   const { secured, authMode, hasPermission, isSystemAdmin } = useAuth()
+  const canWriteBillShare =
+    !secured || isSystemAdmin || hasPermission("bill_share", "write")
   const paymentWorksheetEnabled = health?.payment_worksheet_enabled ?? false
   const demoAnchorDate = health?.demo_anchor_date?.trim() || null
 
@@ -507,6 +555,12 @@ export function AppSidebar() {
     () => filterNavItems(billPayNavItems, canSee),
     [canSee],
   )
+
+  const visibleBillShareNav = useMemo(() => {
+    const items = filterNavItems(billShareNavItems, canSee)
+    if (canWriteBillShare) return items
+    return items.filter((item) => item.to === "/bill-share/report")
+  }, [canSee, canWriteBillShare])
 
   const showBillPayGroup =
     paymentWorksheetEnabled &&
@@ -566,6 +620,7 @@ export function AppSidebar() {
         {showBillPayGroup ? (
           <BillPayNavGroup items={visibleBillPayNav} />
         ) : null}
+        <BillShareNavGroup items={visibleBillShareNav} />
         {secured && isSystemAdmin ? <AdminNavGroup /> : null}
       </SidebarContent>
       <SidebarFooter>
