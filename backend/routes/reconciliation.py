@@ -1,4 +1,4 @@
-"""Reconciliation checks API (#159)."""
+"""Reconciliation checks API (#159, #170)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ router = APIRouter()
 
 class ReconciliationCheckBody(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
+    out_budgets: list[str] = Field(default_factory=list)
     out_categories: list[str] = Field(default_factory=list)
     in_categories: list[str] = Field(default_factory=list)
 
@@ -26,9 +27,9 @@ class ReconciliationCheckBody(BaseModel):
             raise ValueError("name is required")
         return stripped
 
-    @field_validator("out_categories", "in_categories")
+    @field_validator("out_budgets", "out_categories", "in_categories")
     @classmethod
-    def categories_are_strings(cls, value: list[str]) -> list[str]:
+    def names_are_strings(cls, value: list[str]) -> list[str]:
         cleaned: list[str] = []
         seen: set[str] = set()
         for item in value:
@@ -58,6 +59,7 @@ async def create_check(
     return await sidecar_db.insert_reconciliation_check(
         check_id=str(uuid.uuid4()),
         name=body.name,
+        out_budgets=body.out_budgets,
         out_categories=body.out_categories,
         in_categories=body.in_categories,
     )
@@ -72,6 +74,7 @@ async def update_check(
     updated = await sidecar_db.update_reconciliation_check(
         check_id,
         name=body.name,
+        out_budgets=body.out_budgets,
         out_categories=body.out_categories,
         in_categories=body.in_categories,
     )

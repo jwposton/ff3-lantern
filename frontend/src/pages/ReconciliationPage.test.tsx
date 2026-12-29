@@ -29,6 +29,7 @@ function mockFetch(options: {
   checks?: Array<{
     id: string
     name: string
+    out_budgets: string[]
     out_categories: string[]
     in_categories: string[]
     sort_order: number
@@ -55,7 +56,7 @@ function mockFetch(options: {
             { id: "1", name: "DemandChain Expense" },
             { id: "2", name: "Reimbursement" },
           ],
-          budgets: [],
+          budgets: [{ id: "b1", name: "Reimbursable" }],
         }),
         { status: 200 },
       )
@@ -93,7 +94,8 @@ describe("ReconciliationPage", () => {
         {
           id: "c1",
           name: "Demand Chain",
-          out_categories: ["DemandChain Expense"],
+          out_budgets: ["Reimbursable"],
+          out_categories: [],
           in_categories: ["Reimbursement"],
           sort_order: 0,
         },
@@ -104,7 +106,8 @@ describe("ReconciliationPage", () => {
           type: "withdrawal",
           source_account: "Checking",
           destination_account: "Vendor",
-          category: "DemandChain Expense",
+          budget: "Reimbursable",
+          category: "Travel",
           date: "2026-03-10",
           description: "Supplies",
           journal_id: "1",

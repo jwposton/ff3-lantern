@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Reconciliation out side** — a check can count spent withdrawals by budget, category, or both; received deposits still match categories (#170)
+
 ## [3.1.0] - 2026-12-29
 
 ### Added

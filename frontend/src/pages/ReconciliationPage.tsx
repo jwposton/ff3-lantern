@@ -38,14 +38,16 @@ function formatMoney(value: number): string {
   }).format(value)
 }
 
-function CategoryMultiSelect({
+function NameMultiSelect({
   label,
+  emptyLabel,
   options,
   value,
   disabled,
   onChange,
 }: {
   label: string
+  emptyLabel: string
   options: string[]
   value: string[]
   disabled: boolean
@@ -56,7 +58,7 @@ function CategoryMultiSelect({
       <legend className="text-sm font-medium">{label}</legend>
       <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border p-2">
         {options.length === 0 ? (
-          <p className="text-muted-foreground text-xs">No categories loaded.</p>
+          <p className="text-muted-foreground text-xs">{emptyLabel}</p>
         ) : (
           options.map((name) => {
             const checked = value.includes(name)
@@ -105,12 +107,14 @@ export function ReconciliationPage() {
     checks.find((check) => check.id === selectedId) ?? checks[0] ?? null
 
   const [draftName, setDraftName] = useState("")
-  const [draftOut, setDraftOut] = useState<string[]>([])
+  const [draftOutBudgets, setDraftOutBudgets] = useState<string[]>([])
+  const [draftOutCategories, setDraftOutCategories] = useState<string[]>([])
   const [draftIn, setDraftIn] = useState<string[]>([])
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const categoryNames = (metaQuery.data?.categories ?? []).map((row) => row.name)
+  const budgetNames = (metaQuery.data?.budgets ?? []).map((row) => row.name)
 
   const rows = useMemo(() => {
     if (!selected) return []
@@ -125,7 +129,8 @@ export function ReconciliationPage() {
     setEditing(true)
     setSelectedId(null)
     setDraftName("")
-    setDraftOut([])
+    setDraftOutBudgets([])
+    setDraftOutCategories([])
     setDraftIn([])
   }
 
@@ -133,7 +138,8 @@ export function ReconciliationPage() {
     setEditing(true)
     setSelectedId(check.id)
     setDraftName(check.name)
-    setDraftOut(check.out_categories)
+    setDraftOutBudgets(check.out_budgets)
+    setDraftOutCategories(check.out_categories)
     setDraftIn(check.in_categories)
   }
 
@@ -142,7 +148,8 @@ export function ReconciliationPage() {
     try {
       const body = {
         name: draftName,
-        out_categories: draftOut,
+        out_budgets: draftOutBudgets,
+        out_categories: draftOutCategories,
         in_categories: draftIn,
       }
       const saved = selected
@@ -183,8 +190,8 @@ export function ReconciliationPage() {
       {checks.length === 0 && !editing ? (
         <Card>
           <CardContent className="text-muted-foreground py-8 text-sm">
-            No reconciliation checks yet. Add a check to compare spent and
-            received categories for the selected date range.
+            No reconciliation checks yet. Add a check to compare spent budgets
+            or categories with received categories for the selected date range.
           </CardContent>
         </Card>
       ) : null}
@@ -222,16 +229,26 @@ export function ReconciliationPage() {
                 onChange={(event) => setDraftName(event.target.value)}
               />
             </label>
-            <div className="grid gap-4 md:grid-cols-2">
-              <CategoryMultiSelect
-                label="Out categories"
-                options={categoryNames}
-                value={draftOut}
+            <div className="grid gap-4 md:grid-cols-3">
+              <NameMultiSelect
+                label="Out budgets"
+                emptyLabel="No budgets loaded."
+                options={budgetNames}
+                value={draftOutBudgets}
                 disabled={!canWrite}
-                onChange={setDraftOut}
+                onChange={setDraftOutBudgets}
               />
-              <CategoryMultiSelect
+              <NameMultiSelect
+                label="Out categories"
+                emptyLabel="No categories loaded."
+                options={categoryNames}
+                value={draftOutCategories}
+                disabled={!canWrite}
+                onChange={setDraftOutCategories}
+              />
+              <NameMultiSelect
                 label="In categories"
+                emptyLabel="No categories loaded."
                 options={categoryNames}
                 value={draftIn}
                 disabled={!canWrite}
@@ -316,6 +333,7 @@ export function ReconciliationPage() {
                     <TableHead>Description</TableHead>
                     <TableHead>Source account</TableHead>
                     <TableHead>Destination account</TableHead>
+                    <TableHead>Budget</TableHead>
                     <TableHead>Category</TableHead>
                     <TableHead className="text-right">Amount</TableHead>
                     <TableHead />
@@ -324,7 +342,7 @@ export function ReconciliationPage() {
                 <TableBody>
                   {rows.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={8} className="text-muted-foreground">
+                      <TableCell colSpan={9} className="text-muted-foreground">
                         No matching transactions in this date range.
                       </TableCell>
                     </TableRow>
@@ -343,6 +361,7 @@ export function ReconciliationPage() {
                           <TableCell>{row.description ?? "—"}</TableCell>
                           <TableCell>{row.source_account ?? "—"}</TableCell>
                           <TableCell>{row.destination_account ?? "—"}</TableCell>
+                          <TableCell>{row.budget ?? "—"}</TableCell>
                           <TableCell>{row.category ?? "—"}</TableCell>
                           <TableCell className="text-right tabular-nums">
                             {formatMoney(Math.abs(Number(row.amount) || 0))}

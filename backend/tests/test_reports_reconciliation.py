@@ -1,4 +1,4 @@
-"""Tests for reimbursement settings and reconciliation checks (#148, #159)."""
+"""Tests for reimbursement settings and reconciliation checks (#148, #159, #170)."""
 
 from __future__ import annotations
 
@@ -49,25 +49,43 @@ def test_reconciliation_check_crud(client):
         "/api/reconciliation/checks",
         json={
             "name": "Insurance",
+            "out_budgets": ["Healthcare"],
             "out_categories": ["Insurance Reimbursement"],
             "in_categories": ["Insurance Reimbursement"],
         },
     )
     assert created.status_code == 200
     check_id = created.json()["id"]
+    assert created.json()["out_budgets"] == ["Healthcare"]
     assert created.json()["out_categories"] == ["Insurance Reimbursement"]
 
     updated = client.put(
         f"/api/reconciliation/checks/{check_id}",
         json={
             "name": "Insurance renamed",
+            "out_budgets": ["Healthcare", "Reimbursable"],
             "out_categories": ["Insurance Reimbursement", "DemandChain Expense"],
             "in_categories": ["Reimbursement"],
         },
     )
     assert updated.status_code == 200
     assert updated.json()["name"] == "Insurance renamed"
+    assert updated.json()["out_budgets"] == ["Healthcare", "Reimbursable"]
 
     deleted = client.delete(f"/api/reconciliation/checks/{check_id}")
     assert deleted.status_code == 200
     assert client.get("/api/reconciliation/checks").json()["data"] == []
+
+
+def test_reconciliation_check_defaults_out_budgets(client):
+    created = client.post(
+        "/api/reconciliation/checks",
+        json={
+            "name": "Category only",
+            "out_categories": ["DemandChain Expense"],
+            "in_categories": ["Reimbursement"],
+        },
+    )
+    assert created.status_code == 200
+    assert created.json()["out_budgets"] == []
+    assert created.json()["out_categories"] == ["DemandChain Expense"]

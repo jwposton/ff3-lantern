@@ -55,6 +55,7 @@ describe("reconciliation filters", () => {
         }),
       ],
       {
+        out_budgets: [],
         out_categories: ["DemandChain Expense", "Insurance Reimbursement"],
         in_categories: ["Reimbursement", "Insurance Reimbursement"],
       },
@@ -69,6 +70,54 @@ describe("reconciliation filters", () => {
       spent: 52,
       received: 37,
       difference: -15,
+    })
+  })
+
+  it("counts a withdrawal once when it matches both an out budget and category", () => {
+    const selected = selectReconciliationRows(
+      [
+        row({
+          journal_id: "1",
+          budget: "Reimbursable",
+          category: "DemandChain Expense",
+          amount: "40.00",
+        }),
+        row({
+          journal_id: "2",
+          budget: "Reimbursable",
+          category: "Travel",
+          amount: "15.00",
+        }),
+        row({
+          journal_id: "3",
+          type: "deposit",
+          budget: "Reimbursable",
+          category: "Reimbursement",
+          amount: "25.00",
+        }),
+        row({
+          journal_id: "4",
+          type: "withdrawal",
+          budget: "Groceries",
+          category: "Food",
+          amount: "9.00",
+        }),
+      ],
+      {
+        out_budgets: ["Reimbursable"],
+        out_categories: ["DemandChain Expense"],
+        in_categories: ["Reimbursement"],
+      },
+    )
+    expect(selected.map((item) => [item.journal_id, item.side])).toEqual([
+      ["1", "spent"],
+      ["2", "spent"],
+      ["3", "received"],
+    ])
+    expect(summarizeReconciliation(selected)).toEqual({
+      spent: 55,
+      received: 25,
+      difference: -30,
     })
   })
 

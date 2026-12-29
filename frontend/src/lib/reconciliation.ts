@@ -3,6 +3,7 @@ import type { OmniRow } from "@/types/NormalizedTransaction"
 export type ReconciliationCheck = {
   id: string
   name: string
+  out_budgets: string[]
   out_categories: string[]
   in_categories: string[]
   sort_order: number
@@ -26,27 +27,37 @@ function parseAmount(amount: string | null): number {
   return Number.isFinite(parsed) ? Math.abs(parsed) : 0
 }
 
-function categoryInList(category: string | null, list: string[]): boolean {
-  if (!category) return false
-  return list.includes(category)
+function nameInList(value: string | null, list: string[]): boolean {
+  if (!value) return false
+  return list.includes(value)
+}
+
+function withdrawalMatchesOut(
+  row: OmniRow,
+  check: Pick<ReconciliationCheck, "out_budgets" | "out_categories">,
+): boolean {
+  return (
+    nameInList(row.budget, check.out_budgets) ||
+    nameInList(row.category, check.out_categories)
+  )
 }
 
 export function selectReconciliationRows(
   rows: OmniRow[],
-  check: Pick<ReconciliationCheck, "out_categories" | "in_categories">,
+  check: Pick<
+    ReconciliationCheck,
+    "out_budgets" | "out_categories" | "in_categories"
+  >,
 ): ReconciliationTableRow[] {
   const selected: ReconciliationTableRow[] = []
   for (const row of rows) {
     if (row.type === "transfer") continue
-    if (
-      row.type === "withdrawal" &&
-      categoryInList(row.category, check.out_categories)
-    ) {
+    if (row.type === "withdrawal" && withdrawalMatchesOut(row, check)) {
       selected.push({ ...row, side: "spent" })
     }
     if (
       row.type === "deposit" &&
-      categoryInList(row.category, check.in_categories)
+      nameInList(row.category, check.in_categories)
     ) {
       selected.push({ ...row, side: "received" })
     }

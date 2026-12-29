@@ -265,6 +265,7 @@ CREATE TABLE IF NOT EXISTS reimbursement_report_settings (
 CREATE TABLE IF NOT EXISTS reconciliation_checks (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
+  out_budgets_json TEXT NOT NULL DEFAULT '[]',
   out_categories_json TEXT NOT NULL DEFAULT '[]',
   in_categories_json TEXT NOT NULL DEFAULT '[]',
   sort_order INTEGER NOT NULL DEFAULT 0
@@ -564,6 +565,12 @@ async def init_db() -> None:
                 ALTER TABLE funding_buckets ADD COLUMN external_link_id TEXT
                 REFERENCES external_links(id)
                 """
+            )
+        except aiosqlite.OperationalError:
+            pass
+        try:
+            await db.execute(
+                "ALTER TABLE reconciliation_checks ADD COLUMN out_budgets_json TEXT NOT NULL DEFAULT '[]'"
             )
         except aiosqlite.OperationalError:
             pass
@@ -3319,9 +3326,13 @@ async def update_reimbursement_report_settings(
 
 
 def _serialize_reconciliation_check(row: aiosqlite.Row) -> dict[str, Any]:
+    keys = set(row.keys())
     return {
         "id": row["id"],
         "name": row["name"],
+        "out_budgets": _json_string_list(
+            row["out_budgets_json"] if "out_budgets_json" in keys else "[]"
+        ),
         "out_categories": _json_string_list(row["out_categories_json"]),
         "in_categories": _json_string_list(row["in_categories_json"]),
         "sort_order": int(row["sort_order"]),
@@ -3334,7 +3345,7 @@ async def list_reconciliation_checks() -> list[dict[str, Any]]:
         db.row_factory = aiosqlite.Row
         cursor = await db.execute(
             """
-            SELECT id, name, out_categories_json, in_categories_json, sort_order
+            SELECT id, name, out_budgets_json, out_categories_json, in_categories_json, sort_order
             FROM reconciliation_checks
             ORDER BY sort_order, name COLLATE NOCASE
             """
@@ -3349,7 +3360,7 @@ async def get_reconciliation_check(check_id: str) -> dict[str, Any] | None:
         db.row_factory = aiosqlite.Row
         cursor = await db.execute(
             """
-            SELECT id, name, out_categories_json, in_categories_json, sort_order
+            SELECT id, name, out_budgets_json, out_categories_json, in_categories_json, sort_order
             FROM reconciliation_checks WHERE id = ?
             """,
             (check_id,),
@@ -3362,6 +3373,7 @@ async def insert_reconciliation_check(
     *,
     check_id: str,
     name: str,
+    out_budgets: list[str],
     out_categories: list[str],
     in_categories: list[str],
 ) -> dict[str, Any]:
@@ -3375,12 +3387,13 @@ async def insert_reconciliation_check(
         await db.execute(
             """
             INSERT INTO reconciliation_checks (
-              id, name, out_categories_json, in_categories_json, sort_order
-            ) VALUES (?, ?, ?, ?, ?)
+              id, name, out_budgets_json, out_categories_json, in_categories_json, sort_order
+            ) VALUES (?, ?, ?, ?, ?, ?)
             """,
             (
                 check_id,
                 name,
+                json.dumps(_dedupe_string_list(out_budgets)),
                 json.dumps(_dedupe_string_list(out_categories)),
                 json.dumps(_dedupe_string_list(in_categories)),
                 sort_order,
@@ -3396,6 +3409,7 @@ async def update_reconciliation_check(
     check_id: str,
     *,
     name: str,
+    out_budgets: list[str],
     out_categories: list[str],
     in_categories: list[str],
 ) -> dict[str, Any] | None:
@@ -3404,11 +3418,12 @@ async def update_reconciliation_check(
         cursor = await db.execute(
             """
             UPDATE reconciliation_checks
-            SET name = ?, out_categories_json = ?, in_categories_json = ?
+            SET name = ?, out_budgets_json = ?, out_categories_json = ?, in_categories_json = ?
             WHERE id = ?
             """,
             (
                 name,
+                json.dumps(_dedupe_string_list(out_budgets)),
                 json.dumps(_dedupe_string_list(out_categories)),
                 json.dumps(_dedupe_string_list(in_categories)),
                 check_id,
