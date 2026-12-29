@@ -11,6 +11,7 @@ export const ADMIN_RESOURCES = [
   { key: "bill_discover", label: "Bill discovery" },
   { key: "bills", label: "Bills" },
   { key: "liabilities", label: "Liabilities" },
+  { key: "bill_share", label: "Bill Share" },
   { key: "admin", label: "Admin" },
   { key: "ops_cache", label: "Ops cache" },
 ] as const

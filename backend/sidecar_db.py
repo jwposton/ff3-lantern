@@ -392,6 +392,51 @@ CREATE TABLE IF NOT EXISTS lantern_sessions (
   expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS bill_share_parties (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  is_self INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS bill_share_category_rules (
+  category TEXT PRIMARY KEY,
+  fractions_json TEXT NOT NULL DEFAULT '{}',
+  sort_order INTEGER,
+  hidden INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS bill_share_pins (
+  transaction_journal_id TEXT PRIMARY KEY,
+  bill_amount TEXT NOT NULL,
+  shares_json TEXT NOT NULL,
+  category TEXT,
+  description TEXT,
+  date TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS bill_share_report_prefs (
+  anchor_party_id TEXT PRIMARY KEY,
+  included_party_ids_json TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE TABLE IF NOT EXISTS bill_share_statements (
+  id TEXT PRIMARY KEY,
+  period_start TEXT NOT NULL,
+  period_end TEXT NOT NULL,
+  period_label TEXT NOT NULL,
+  anchor_party_id TEXT NOT NULL,
+  anchor_name TEXT NOT NULL,
+  included_party_ids_json TEXT NOT NULL,
+  included_party_names_json TEXT NOT NULL,
+  show_transactions INTEGER NOT NULL DEFAULT 0,
+  totals_json TEXT NOT NULL DEFAULT '{}',
+  issued_at TEXT NOT NULL,
+  issued_by TEXT,
+  filename TEXT NOT NULL
+);
 """
 
 
@@ -625,6 +670,9 @@ async def init_db() -> None:
             """
         )
         await db.commit()
+    from bill_share_store import ensure_defaults
+
+    await ensure_defaults()
 
 
 async def is_writable() -> bool:
@@ -1928,6 +1976,16 @@ async def import_durable_config_conn(
 
     for row in bundle.loan_profiles:
         await _insert_loan_profile_conn(db, row.firefly_account_id, row.profile)
+
+    from bill_share_store import replace_config_conn
+
+    await replace_config_conn(
+        db,
+        parties=[row.model_dump() for row in bundle.bill_share_parties],
+        category_rules=[row.model_dump() for row in bundle.bill_share_category_rules],
+        pins=[row.model_dump() for row in bundle.bill_share_pins],
+        report_prefs=[row.model_dump() for row in bundle.bill_share_report_prefs],
+    )
 
 
 def _row_to_cc_worksheet_profile(row: aiosqlite.Row) -> dict[str, Any]:

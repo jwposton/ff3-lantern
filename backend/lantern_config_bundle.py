@@ -36,6 +36,10 @@ KNOWN_BUNDLE_TOP_LEVEL_KEYS = frozenset(
         "discover_settings",
         "account_profiles",
         "loan_profiles",
+        "bill_share_parties",
+        "bill_share_category_rules",
+        "bill_share_pins",
+        "bill_share_report_prefs",
     }
 )
 
@@ -97,6 +101,35 @@ class LoanProfileBundleRow(BaseModel):
     profile: dict[str, Any]
 
 
+class BillSharePartyRow(BaseModel):
+    id: str
+    name: str
+    sort_order: int = 0
+    is_self: bool = False
+
+
+class BillShareCategoryRuleRow(BaseModel):
+    category: str
+    fractions: dict[str, str] = Field(default_factory=dict)
+    sort_order: int | None = None
+    hidden: bool = False
+
+
+class BillSharePinRow(BaseModel):
+    transaction_journal_id: str
+    bill_amount: str
+    shares: dict[str, str] = Field(default_factory=dict)
+    category: str | None = None
+    description: str | None = None
+    date: str | None = None
+    created_at: str | None = None
+
+
+class BillShareReportPrefRow(BaseModel):
+    anchor_party_id: str
+    included_party_ids: list[str] = Field(default_factory=list)
+
+
 class LanternConfigBundleV1(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
@@ -113,6 +146,12 @@ class LanternConfigBundleV1(BaseModel):
     discover_settings: DiscoverSettingsRow = Field(default_factory=DiscoverSettingsRow)
     account_profiles: list[AccountProfileRow] = Field(default_factory=list)
     loan_profiles: list[LoanProfileBundleRow] = Field(default_factory=list)
+    bill_share_parties: list[BillSharePartyRow] = Field(default_factory=list)
+    bill_share_category_rules: list[BillShareCategoryRuleRow] = Field(
+        default_factory=list
+    )
+    bill_share_pins: list[BillSharePinRow] = Field(default_factory=list)
+    bill_share_report_prefs: list[BillShareReportPrefRow] = Field(default_factory=list)
 
 
 class ValidationIssue(BaseModel):
@@ -236,6 +275,9 @@ async def export_bundle(
     discover_settings = await sidecar_db.get_discover_settings()
     account_profiles = await _collect_account_profiles_for_export()
     loan_profiles = await _collect_loan_profiles_for_export()
+    import bill_share_store
+
+    bill_share = await bill_share_store.export_config()
 
     bundle = LanternConfigBundleV1(
         schema_="lantern-config.v1",
@@ -251,6 +293,10 @@ async def export_bundle(
         discover_settings=discover_settings,
         account_profiles=account_profiles,
         loan_profiles=loan_profiles,
+        bill_share_parties=bill_share["bill_share_parties"],
+        bill_share_category_rules=bill_share["bill_share_category_rules"],
+        bill_share_pins=bill_share["bill_share_pins"],
+        bill_share_report_prefs=bill_share["bill_share_report_prefs"],
     )
     validated = LanternConfigBundleV1.model_validate(
         bundle.model_dump(by_alias=True)
@@ -296,6 +342,10 @@ def _bundle_section_names(bundle: dict[str, Any]) -> list[str]:
         "discover_settings",
         "account_profiles",
         "loan_profiles",
+        "bill_share_parties",
+        "bill_share_category_rules",
+        "bill_share_pins",
+        "bill_share_report_prefs",
     ):
         value = bundle.get(key)
         if key == "discover_settings":
@@ -485,6 +535,9 @@ async def validate_bundle(
 async def _blocking_durable_counts() -> dict[str, int]:
     """Per-table counts that block import; factory discover seed is treated as empty."""
     counts = await sidecar_db.count_durable_rows()
+    import bill_share_store
+
+    counts.update(await bill_share_store.durable_counts())
     if counts.get("discover_settings", 0) > 0:
         current = await sidecar_db.get_discover_settings()
         if (

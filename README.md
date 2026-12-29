@@ -282,7 +282,7 @@ Ensure the repository has **Actions → Workflow permissions → Read and write 
 
 ## Config export/import
 
-Lantern stores worksheet layout, portal links, bill discovery settings, and related account profiles in the SQLite sidecar (`ff3lantern.db` under `FF3LANTERN_DATA_PATH`). Export/import moves that durable configuration as a portable `lantern-config.v1` JSON bundle — worksheet registry and bill groups, funding buckets, external portal links, discover settings, and referenced account profiles. Ephemeral worksheet state (current-month refresh snapshots, AI suggestions, audit log) is not included.
+Lantern stores worksheet layout, portal links, bill discovery settings, related account profiles, and Bill Share parties, fractions, and pins in the SQLite sidecar (`ff3lantern.db` under `FF3LANTERN_DATA_PATH`). Export/import moves that durable configuration as a portable `lantern-config.v1` JSON bundle — worksheet registry and bill groups, funding buckets, external portal links, discover settings, referenced account profiles, and Bill Share rules. Ephemeral worksheet state (current-month refresh snapshots, AI suggestions, audit log) and issued Bill Share PDFs are not included.
 
 ### Volume backup (primary recovery)
 

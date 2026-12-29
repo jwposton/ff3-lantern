@@ -51,6 +51,164 @@
       "title": "BillGroupRow",
       "type": "object"
     },
+    "BillShareCategoryRuleRow": {
+      "properties": {
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "fractions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Fractions",
+          "type": "object"
+        },
+        "sort_order": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sort Order"
+        },
+        "hidden": {
+          "default": false,
+          "title": "Hidden",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "category"
+      ],
+      "title": "BillShareCategoryRuleRow",
+      "type": "object"
+    },
+    "BillSharePartyRow": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "sort_order": {
+          "default": 0,
+          "title": "Sort Order",
+          "type": "integer"
+        },
+        "is_self": {
+          "default": false,
+          "title": "Is Self",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "BillSharePartyRow",
+      "type": "object"
+    },
+    "BillSharePinRow": {
+      "properties": {
+        "transaction_journal_id": {
+          "title": "Transaction Journal Id",
+          "type": "string"
+        },
+        "bill_amount": {
+          "title": "Bill Amount",
+          "type": "string"
+        },
+        "shares": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Shares",
+          "type": "object"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Category"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Date"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        }
+      },
+      "required": [
+        "transaction_journal_id",
+        "bill_amount"
+      ],
+      "title": "BillSharePinRow",
+      "type": "object"
+    },
+    "BillShareReportPrefRow": {
+      "properties": {
+        "anchor_party_id": {
+          "title": "Anchor Party Id",
+          "type": "string"
+        },
+        "included_party_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Included Party Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "anchor_party_id"
+      ],
+      "title": "BillShareReportPrefRow",
+      "type": "object"
+    },
     "DiscoverSettingsRow": {
       "properties": {
         "ignored_categories": {
@@ -413,6 +571,34 @@
         "$ref": "#/$defs/LoanProfileBundleRow"
       },
       "title": "Loan Profiles",
+      "type": "array"
+    },
+    "bill_share_parties": {
+      "items": {
+        "$ref": "#/$defs/BillSharePartyRow"
+      },
+      "title": "Bill Share Parties",
+      "type": "array"
+    },
+    "bill_share_category_rules": {
+      "items": {
+        "$ref": "#/$defs/BillShareCategoryRuleRow"
+      },
+      "title": "Bill Share Category Rules",
+      "type": "array"
+    },
+    "bill_share_pins": {
+      "items": {
+        "$ref": "#/$defs/BillSharePinRow"
+      },
+      "title": "Bill Share Pins",
+      "type": "array"
+    },
+    "bill_share_report_prefs": {
+      "items": {
+        "$ref": "#/$defs/BillShareReportPrefRow"
+      },
+      "title": "Bill Share Report Prefs",
       "type": "array"
     }
   },

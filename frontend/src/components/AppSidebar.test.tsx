@@ -48,6 +48,7 @@ function buildViewerPermissions(): Record<string, PermissionLevel> {
     bill_discover: "read",
     bills: "read",
     liabilities: "read",
+    bill_share: "read",
     categorize: "none",
     loans: "none",
     payment_setup: "none",
@@ -285,6 +286,12 @@ describe("AppSidebar Manage section", () => {
       document.querySelector('a[href="/manage/reconciliation"]'),
     ).toBeTruthy()
     expect(document.querySelector('a[href="/manage/loans/queue"]')).toBeTruthy()
+    expect(screen.getByText("Bill Share")).toBeTruthy()
+    expect(document.querySelector('a[href="/bill-share/parties"]')).toBeTruthy()
+    expect(
+      document.querySelector('a[href="/bill-share/categories"]'),
+    ).toBeTruthy()
+    expect(document.querySelector('a[href="/bill-share/report"]')).toBeTruthy()
   })
 
   it("shows badge with pending count when mock fetch returns nonzero", async () => {
@@ -660,6 +667,7 @@ describe("AppSidebar auth", () => {
         bill_discover: "none",
         bills: "none",
         liabilities: "none",
+        bill_share: "none",
         payment_setup: "none",
         categorize: "read",
         loans: "read",
