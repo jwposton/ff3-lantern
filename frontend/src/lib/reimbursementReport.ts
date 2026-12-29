@@ -68,7 +68,7 @@ export function summarizeReimbursement(
   return {
     expenses,
     reimbursed,
-    delta: expenses - reimbursed,
+    delta: reimbursed - expenses,
   }
 }
 

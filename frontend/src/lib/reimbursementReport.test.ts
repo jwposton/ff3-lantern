@@ -56,7 +56,7 @@ describe("reimbursement report filters", () => {
     expect(selected[1]?.side).toBe("income")
   })
 
-  it("computes delta as expenses minus reimbursed and fills empty months", () => {
+  it("computes delta as reimbursed minus expenses and fills empty months", () => {
     const selected = selectReimbursementRows(
       [
         row({ amount: "40.00", date: "2026-03-02" }),
@@ -74,8 +74,25 @@ describe("reimbursement report filters", () => {
     expect(summarizeReimbursement(selected)).toEqual({
       expenses: 40,
       reimbursed: 15,
-      delta: 25,
+      delta: -25,
     })
+    expect(
+      summarizeReimbursement(
+        selectReimbursementRows(
+          [
+            row({ amount: "10.00" }),
+            row({
+              type: "deposit",
+              category: "Reimbursements",
+              budget: null,
+              amount: "25.00",
+            }),
+          ],
+          "Reimbursable",
+          "Reimbursements",
+        ),
+      ).delta,
+    ).toBe(15)
     expect(
       monthlyReimbursementBars(selected, "2026-03-01", "2026-05-31"),
     ).toEqual([
