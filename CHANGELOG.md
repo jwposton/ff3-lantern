@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-29
+
 ### Added
 
 - **Bill Discover permission UX** — Adopt, Ignore, and discover settings stay visible but disabled without Bill Discovery write permission; scan and refresh still work at read (#142)
@@ -596,7 +598,8 @@ First stable release: self-hosted Firefly III analytics with production Docker d
 
 - Firefly API token stays server-side only; CORS restricted to configured origins
 
-[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.0.4...HEAD
+[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.1.0...HEAD
+[3.1.0]: https://github.com/jwposton/ff3-lantern/compare/v3.0.4...v3.1.0
 [3.0.4]: https://github.com/jwposton/ff3-lantern/compare/v3.0.3...v3.0.4
 [3.0.3]: https://github.com/jwposton/ff3-lantern/compare/v3.0.2...v3.0.3
 [3.0.2]: https://github.com/jwposton/ff3-lantern/compare/v3.0.1...v3.0.2
