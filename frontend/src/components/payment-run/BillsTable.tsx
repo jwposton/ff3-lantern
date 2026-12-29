@@ -166,6 +166,8 @@ type BillsTableProps = {
   ) => Promise<void>
   onPaidChange: (row: BillRow, paid: boolean) => Promise<void>
   onEditRegistration?: (row: BillRow) => void
+  readOnly?: boolean
+  showPosted?: boolean
 }
 
 type RenderBillRowOptions = {
@@ -183,6 +185,8 @@ export function BillsTable({
   onAmountDueBlur,
   onPaidChange,
   onEditRegistration,
+  readOnly = false,
+  showPosted = false,
 }: BillsTableProps) {
   const paidCount = countPaidRows(rows)
   const derivedRows = useMemo(
@@ -256,19 +260,36 @@ export function BillsTable({
           {isCcRail ? "—" : bucketLabel(buckets, row.funding_bucket_key)}
         </TableCell>
         <TableCell className="text-right">
-          <ForecastDueCell
-            row={row}
-            isPaid={isPaid}
-            onCommit={onAmountDueBlur}
-          />
+          {readOnly ? (
+            <span className="tabular-nums">
+              {formatDisplayAmount(row.amount_due)}
+            </span>
+          ) : (
+            <ForecastDueCell
+              row={row}
+              isPaid={isPaid}
+              onCommit={onAmountDueBlur}
+            />
+          )}
         </TableCell>
         <TableCell className="text-right">
-          <PlannedAmountInput
-            row={row}
-            isPaid={isPaid}
-            onCommit={onPlannedBlur}
-          />
+          {readOnly ? (
+            <span className="tabular-nums">
+              {formatDisplayAmount(row.planned_amount)}
+            </span>
+          ) : (
+            <PlannedAmountInput
+              row={row}
+              isPaid={isPaid}
+              onCommit={onPlannedBlur}
+            />
+          )}
         </TableCell>
+        {showPosted ? (
+          <TableCell className="text-right tabular-nums">
+            {formatDisplayAmount(row.posted_amount ?? "0.00")}
+          </TableCell>
+        ) : null}
         <TableCell className="text-center">
           <input
             type="checkbox"
@@ -276,6 +297,7 @@ export function BillsTable({
             className="size-3.5"
             aria-label={`Mark ${billName} paid`}
             checked={isPaid}
+            disabled={readOnly}
             onChange={(event) => void onPaidChange(row, event.target.checked)}
           />
         </TableCell>
@@ -287,7 +309,7 @@ export function BillsTable({
                 rowName={billName}
               />
             ) : null}
-            {onEditRegistration ? (
+            {!readOnly && onEditRegistration ? (
               <button
                 type="button"
                 className="text-muted-foreground hover:text-foreground rounded p-0.5"
@@ -321,6 +343,9 @@ export function BillsTable({
             <TableHead className="w-[6rem]">Account</TableHead>
             <TableHead className="w-[6rem] text-right">Amt. Due</TableHead>
             <TableHead className="w-[7rem] text-right">Planned</TableHead>
+            {showPosted ? (
+              <TableHead className="w-[6rem] text-right">Posted</TableHead>
+            ) : null}
             <TableHead className="w-[4.5rem] text-center">Paid</TableHead>
             <TableHead className={ACTIONS_HEAD_CLASS}>Actions</TableHead>
           </TableRow>
@@ -375,6 +400,19 @@ export function BillsTable({
                   <TableCell className="text-right tabular-nums">
                     {formatDisplayAmount(aggregate.planned_amount)}
                   </TableCell>
+                  {showPosted ? (
+                    <TableCell className="text-right tabular-nums">
+                      {formatDisplayAmount(
+                        children
+                          .reduce(
+                            (sum, child) =>
+                              sum + parseAmount(child.posted_amount ?? "0"),
+                            0,
+                          )
+                          .toFixed(2),
+                      )}
+                    </TableCell>
+                  ) : null}
                   <TableCell className="text-center tabular-nums text-muted-foreground">
                     {aggregate.paid}
                   </TableCell>
@@ -410,6 +448,18 @@ export function BillsTable({
               >
                 {formatDisplayAmount(subtotals.planned_cash)}
               </TableCell>
+              {showPosted ? (
+                <TableCell className="text-right tabular-nums">
+                  {formatDisplayAmount(
+                    rows
+                      .reduce(
+                        (sum, row) => sum + parseAmount(row.posted_amount ?? "0"),
+                        0,
+                      )
+                      .toFixed(2),
+                  )}
+                </TableCell>
+              ) : null}
               <TableCell className="text-center tabular-nums text-muted-foreground font-normal">
                 {paidCount}/{rows.length}
               </TableCell>

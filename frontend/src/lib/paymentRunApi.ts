@@ -82,6 +82,7 @@ export type BillRow = PlannedAmountRow &
   show_in_group?: boolean
   forecast?: BillForecast
   external_link?: ResolvedExternalLink | null
+  posted_amount?: string
 }
 
 export type LiabilityRow = PlannedAmountRow &
@@ -105,6 +106,7 @@ export type LiabilityRow = PlannedAmountRow &
   show_in_group?: boolean
   external_link_id?: string | null
   external_link?: ResolvedExternalLink | null
+  posted_amount?: string
 }
 
 export type SectionSubtotals = {
@@ -434,6 +436,7 @@ export type CreditCardRow = PlannedAmountRow & {
   planned_amount: string
   planned_amount_override: boolean
   paid_at: string | null
+  posted_amount?: string
 }
 
 export type ExcludedCreditCard = {
@@ -452,6 +455,7 @@ export type WorksheetBillGroupSummary = {
 export type PaymentWorksheetEnvelope = {
   month: string
   refreshed_at: string | null
+  read_only?: boolean
   buckets: FundingBucketRollup[]
   credit_cards: CreditCardRow[]
   excluded_credit_cards: ExcludedCreditCard[]

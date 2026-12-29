@@ -29,6 +29,7 @@ type FundingBucketBarProps = {
     body: { user_balance: string; reset_to_reported?: boolean },
   ) => Promise<void>
   onResetBalance: (bucketId: string) => void
+  readOnly?: boolean
 }
 
 function remainingClassName(value: string): string {
@@ -71,6 +72,7 @@ export function FundingBucketBar({
   accountNameById,
   onBalanceBlur,
   onResetBalance,
+  readOnly = false,
 }: FundingBucketBarProps) {
   const plannedOutflowsTotal = sumPlannedOutflows(buckets)
 
@@ -133,23 +135,29 @@ export function FundingBucketBar({
                     {formatDisplayAmount(bucket.reported_balance)}
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex flex-col items-end gap-0.5">
-                      <UserBalanceInput
-                        bucket={bucket}
-                        onCommit={onBalanceBlur}
-                      />
-                      {bucket.user_balance_override ? (
-                        <Button
-                          type="button"
-                          variant="link"
-                          size="sm"
-                          className="h-auto px-0 text-[10px]"
-                          onClick={() => onResetBalance(bucket.id)}
-                        >
-                          Reset to reported
-                        </Button>
-                      ) : null}
-                    </div>
+                    {readOnly ? (
+                      <span className="tabular-nums">
+                        {formatDisplayAmount(bucket.user_balance)}
+                      </span>
+                    ) : (
+                      <div className="flex flex-col items-end gap-0.5">
+                        <UserBalanceInput
+                          bucket={bucket}
+                          onCommit={onBalanceBlur}
+                        />
+                        {bucket.user_balance_override ? (
+                          <Button
+                            type="button"
+                            variant="link"
+                            size="sm"
+                            className="h-auto px-0 text-[10px]"
+                            onClick={() => onResetBalance(bucket.id)}
+                          >
+                            Reset to reported
+                          </Button>
+                        ) : null}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatDisplayAmount(bucket.planned_outflows)}

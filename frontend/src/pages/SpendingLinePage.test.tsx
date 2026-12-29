@@ -50,7 +50,8 @@ describe("SpendingLinePage", () => {
 describe("routes", () => {
   it("registers reports/spending/trends to SpendingLinePage", async () => {
     const { router } = await import("@/routes")
-    const spendingTrendsRoute = router.routes[0]?.children?.find(
+    const appRoute = router.routes.find((route) => route.path === "/")
+    const spendingTrendsRoute = appRoute?.children?.find(
       (route) =>
         route.path === "reports/spending/trends" ||
         (typeof route.path === "string" &&

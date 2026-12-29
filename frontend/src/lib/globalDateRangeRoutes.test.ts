@@ -6,7 +6,9 @@ describe("pathnameUsesGlobalDateRange", () => {
   it("shows on dashboard and date-scoped manage/report routes", () => {
     expect(pathnameUsesGlobalDateRange("/")).toBe(true)
     expect(pathnameUsesGlobalDateRange("/reports/transactions")).toBe(true)
+    expect(pathnameUsesGlobalDateRange("/reports/reimbursement")).toBe(true)
     expect(pathnameUsesGlobalDateRange("/manage/categorize")).toBe(true)
+    expect(pathnameUsesGlobalDateRange("/manage/reconciliation")).toBe(true)
     expect(pathnameUsesGlobalDateRange("/manage/loans/queue")).toBe(true)
     expect(pathnameUsesGlobalDateRange("/manage/loans/42")).toBe(true)
     expect(pathnameUsesGlobalDateRange("/reports/spending")).toBe(true)

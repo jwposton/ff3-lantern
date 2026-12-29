@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Bill Discover permission UX** — Adopt, Ignore, and discover settings stay visible but disabled without Bill Discovery write permission; scan and refresh still work at read (#142)
+- **Past-month worksheet review** — Bill Pay Worksheet can open a previous month read-only, with saved plan amounts, frozen owed / amount due, and Firefly posted payments; refresh and edits stay on the current month (#167)
+- **Reimbursement Report** — nets withdrawals on a chosen budget against deposits on a chosen category for the global date range, with monthly bars and a combined transaction table (#148)
+- **Reconciliation** — Manage page for saved two-sided category checks that compare spent withdrawals and received deposits over the global date range (#159)
+
 ## [3.0.4] - 2026-12-04
 
 ### Fixed

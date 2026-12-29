@@ -90,8 +90,16 @@ function formatRefreshedAt(value: string | null | undefined): string {
   return date.toLocaleString()
 }
 
+function shiftMonthKey(monthKey: string, delta: number): string {
+  const [year, month] = monthKey.split("-").map(Number)
+  const date = new Date(year, month - 1 + delta, 1)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`
+}
+
 export function PaymentWorksheetPage() {
-  const month = currentMonthKey()
+  const currentMonth = currentMonthKey()
+  const [month, setMonth] = useState(currentMonth)
+  const readOnly = month !== currentMonth
   const [searchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const { data: health, isPending: healthPending } = useHealth()
@@ -394,6 +402,41 @@ export function PaymentWorksheetPage() {
               </Tooltip>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1" data-testid="worksheet-month-control">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label="Previous month"
+                  onClick={() => setMonth((value) => shiftMonthKey(value, -1))}
+                >
+                  Previous
+                </Button>
+                <label className="sr-only" htmlFor="worksheet-month">
+                  Worksheet month
+                </label>
+                <input
+                  id="worksheet-month"
+                  type="month"
+                  className="border-input bg-background h-8 rounded-md border px-2 text-sm"
+                  value={month}
+                  max={currentMonth}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    if (next && next <= currentMonth) setMonth(next)
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label="Next month"
+                  disabled={month >= currentMonth}
+                  onClick={() => setMonth((value) => shiftMonthKey(value, 1))}
+                >
+                  Next
+                </Button>
+              </div>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span className="inline-flex">
@@ -438,20 +481,26 @@ export function PaymentWorksheetPage() {
               <Button asChild variant="outline" size="sm">
                 <Link to="/manage/payment-run/discover">Find bills</Link>
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleRefresh}
-                disabled={refreshing || isPending}
-              >
-                <RefreshCw
-                  className={
-                    refreshing ? "mr-2 size-4 animate-spin" : "mr-2 size-4"
-                  }
-                />
-                {refreshing ? "Refreshing…" : "Refresh balances"}
-              </Button>
+              {readOnly ? (
+                <span className="text-muted-foreground text-xs">
+                  Read-only review of {formatMonthLabel(month)}
+                </span>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleRefresh}
+                  disabled={refreshing || isPending}
+                >
+                  <RefreshCw
+                    className={
+                      refreshing ? "mr-2 size-4 animate-spin" : "mr-2 size-4"
+                    }
+                  />
+                  {refreshing ? "Refreshing…" : "Refresh balances"}
+                </Button>
+              )}
             </div>
           </div>
 
@@ -500,6 +549,7 @@ export function PaymentWorksheetPage() {
                   accountNameById={accountNameById}
                   onBalanceBlur={handleBalanceBlur}
                   onResetBalance={handleResetBalance}
+                  readOnly={readOnly}
                 />
               </div>
 
@@ -550,10 +600,12 @@ export function PaymentWorksheetPage() {
                       fireflyBaseUrl={data.firefly_base_url}
                       onPlannedBlur={handlePlannedBlur}
                       onPaidChange={handleCardPaidChange}
-                      onEditDetails={openCardDetails}
+                      onEditDetails={readOnly ? undefined : openCardDetails}
+                      readOnly={readOnly}
+                      showPosted={readOnly}
                     />
                   ) : null}
-                  {data.credit_cards.length === 0 && !data.refreshed_at ? (
+                  {data.credit_cards.length === 0 && !data.refreshed_at && !readOnly ? (
                     <Card>
                       <CardContent className="text-muted-foreground space-y-2 py-8 text-sm">
                         <p className="font-medium text-foreground">
@@ -618,7 +670,11 @@ export function PaymentWorksheetPage() {
                       onPlannedBlur={handlePlannedBlur}
                       onAmountDueBlur={handleAmountDueBlur}
                       onPaidChange={handleBillPaidChange}
-                      onEditRegistration={openEditBillRegistration}
+                      onEditRegistration={
+                        readOnly ? undefined : openEditBillRegistration
+                      }
+                      readOnly={readOnly}
+                      showPosted={readOnly}
                     />
                   ) : (
                     <Card>
@@ -665,8 +721,12 @@ export function PaymentWorksheetPage() {
                       onPlannedBlur={handlePlannedBlur}
                       onAmountDueBlur={handleAmountDueBlur}
                       onPaidChange={handleLiabilityPaidChange}
-                      onEditRegistration={openEditBillRegistration}
-                      onEditAccount={openLiabilityAccount}
+                      onEditRegistration={
+                        readOnly ? undefined : openEditBillRegistration
+                      }
+                      onEditAccount={readOnly ? undefined : openLiabilityAccount}
+                      readOnly={readOnly}
+                      showPosted={readOnly}
                     />
                   ) : (
                     <Card>

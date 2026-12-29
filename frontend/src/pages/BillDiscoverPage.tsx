@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { registeredBillsQueryKey } from "@/hooks/useBillHistory"
 import { useBillSuggestions } from "@/hooks/useBillSuggestions"
 import { useDiscoverSettings } from "@/hooks/useDiscoverSettings"
+import { useCanWriteResource } from "@/hooks/useCanWriteResource"
 import { useHealth } from "@/hooks/useHealth"
 import {
   paymentRunQueryKey,
@@ -128,6 +129,7 @@ export function BillDiscoverPage() {
     refetch,
   } = useBillSuggestions(lookbackMonths)
   const { data: worksheetData } = usePaymentWorksheet(month)
+  const canWriteDiscover = useCanWriteResource("bill_discover")
 
   const grouped =
     data && !isError ? groupByPayee(data.data, hideReview) : new Map()
@@ -362,6 +364,7 @@ export function BillDiscoverPage() {
                   expandedIds={expandedIds}
                   onToggleExpanded={handleToggleExpanded}
                   lookbackMonths={lookbackMonths}
+                  canWrite={canWriteDiscover}
                 />
               )
             })}

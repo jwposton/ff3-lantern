@@ -281,6 +281,9 @@ describe("AppSidebar Manage section", () => {
       expect(screen.getByText("Manage")).toBeTruthy()
     })
     expect(document.querySelector('a[href="/manage/categorize"]')).toBeTruthy()
+    expect(
+      document.querySelector('a[href="/manage/reconciliation"]'),
+    ).toBeTruthy()
     expect(document.querySelector('a[href="/manage/loans/queue"]')).toBeTruthy()
   })
 
@@ -604,6 +607,13 @@ describe("AppSidebar Charts section", () => {
     renderSidebar("/")
     expect(document.querySelector('a[href="/reports/spending"]')).toBeTruthy()
     expect(document.querySelector('a[href="/reports/cash-flow"]')).toBeNull()
+  })
+
+  it("links to the reimbursement report from Charts", () => {
+    renderSidebar("/")
+    expect(
+      document.querySelector('a[href="/reports/reimbursement"]'),
+    ).toBeTruthy()
   })
 })
 

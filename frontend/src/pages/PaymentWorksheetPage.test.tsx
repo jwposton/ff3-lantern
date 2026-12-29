@@ -842,6 +842,31 @@ describe("PaymentWorksheetPage", () => {
     expect(toastSuccess).toHaveBeenCalledWith("Opened 16 tabs", { duration: 4000 })
   })
 
+  it("opens a past month read-only and hides refresh", async () => {
+    mockPaymentFetch({ envelope: BILLS_LIABILITIES_ENVELOPE })
+
+    render(
+      <TestProviders>
+        <PaymentWorksheetPage />
+      </TestProviders>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Refresh balances" })).toBeTruthy()
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Refresh balances" })).toBeNull()
+      expect(screen.getByText(/Read-only review/i)).toBeTruthy()
+      expect(screen.getAllByText("Posted").length).toBeGreaterThan(0)
+    })
+    expect(
+      screen.getByRole("checkbox", { name: "Mark Electric paid" }),
+    ).toHaveProperty("disabled", true)
+  })
+
   it("places Open all portals before Manage external links in the header", async () => {
     mockPaymentFetch({ envelope: TWO_PORTAL_LINKS_ENVELOPE, paymentEnabled: true })
 

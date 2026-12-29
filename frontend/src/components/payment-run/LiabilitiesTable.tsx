@@ -84,6 +84,8 @@ type LiabilitiesTableProps = {
   onPaidChange: (row: LiabilityRow, paid: boolean) => Promise<void>
   onEditRegistration?: (row: LiabilityRow) => void
   onEditAccount?: (row: LiabilityRow) => void
+  readOnly?: boolean
+  showPosted?: boolean
 }
 
 export function LiabilitiesTable({
@@ -97,6 +99,8 @@ export function LiabilitiesTable({
   onPaidChange,
   onEditRegistration,
   onEditAccount,
+  readOnly = false,
+  showPosted = false,
 }: LiabilitiesTableProps) {
   const paidCount = countPaidRows(rows)
 
@@ -112,6 +116,9 @@ export function LiabilitiesTable({
             <TableHead className="w-[6rem] text-right">Est. interest</TableHead>
             <TableHead className="w-[6rem] text-right">Amt. Due</TableHead>
             <TableHead className="w-[7rem] text-right">Planned</TableHead>
+            {showPosted ? (
+              <TableHead className="w-[6rem] text-right">Posted</TableHead>
+            ) : null}
             <TableHead className="w-[4.5rem] text-center">Paid</TableHead>
             <TableHead className={ACTIONS_HEAD_CLASS}>Actions</TableHead>
           </TableRow>
@@ -183,19 +190,36 @@ export function LiabilitiesTable({
                     : "—"}
                 </TableCell>
                 <TableCell className="text-right">
-                  <AmountDueInput
-                    row={row}
-                    isPaid={isPaid}
-                    onCommit={onAmountDueBlur}
-                  />
+                  {readOnly ? (
+                    <span className="tabular-nums">
+                      {formatDisplayAmount(row.amount_due)}
+                    </span>
+                  ) : (
+                    <AmountDueInput
+                      row={row}
+                      isPaid={isPaid}
+                      onCommit={onAmountDueBlur}
+                    />
+                  )}
                 </TableCell>
                 <TableCell className="text-right">
-                  <PlannedAmountInput
-                    row={row}
-                    isPaid={isPaid}
-                    onCommit={onPlannedBlur}
-                  />
+                  {readOnly ? (
+                    <span className="tabular-nums">
+                      {formatDisplayAmount(row.planned_amount)}
+                    </span>
+                  ) : (
+                    <PlannedAmountInput
+                      row={row}
+                      isPaid={isPaid}
+                      onCommit={onPlannedBlur}
+                    />
+                  )}
                 </TableCell>
+                {showPosted ? (
+                  <TableCell className="text-right tabular-nums">
+                    {formatDisplayAmount(row.posted_amount ?? "0.00")}
+                  </TableCell>
+                ) : null}
                 <TableCell className="text-center">
                   <input
                     type="checkbox"
@@ -203,6 +227,7 @@ export function LiabilitiesTable({
                     className="size-3.5"
                     aria-label={`Mark ${name} paid`}
                     checked={isPaid}
+                    disabled={readOnly}
                     onChange={(event) =>
                       void onPaidChange(row, event.target.checked)
                     }
@@ -216,7 +241,7 @@ export function LiabilitiesTable({
                         rowName={name}
                       />
                     ) : null}
-                    {isAccount && onEditAccount ? (
+                    {!readOnly && isAccount && onEditAccount ? (
                       <button
                         type="button"
                         className="text-muted-foreground hover:text-foreground rounded p-0.5"
@@ -233,7 +258,7 @@ export function LiabilitiesTable({
                       >
                         <Pencil className="size-3" aria-hidden />
                       </Link>
-                    ) : onEditRegistration ? (
+                    ) : !readOnly && onEditRegistration ? (
                       <button
                         type="button"
                         className="text-muted-foreground hover:text-foreground rounded p-0.5"
@@ -279,6 +304,19 @@ export function LiabilitiesTable({
               >
                 {formatDisplayAmount(subtotals.planned_cash)}
               </TableCell>
+              {showPosted ? (
+                <TableCell className="text-right tabular-nums">
+                  {formatDisplayAmount(
+                    rows
+                      .reduce(
+                        (sum, row) =>
+                          sum + parseAmount(row.posted_amount ?? "0"),
+                        0,
+                      )
+                      .toFixed(2),
+                  )}
+                </TableCell>
+              ) : null}
               <TableCell className="text-center tabular-nums text-muted-foreground font-normal">
                 {paidCount}/{rows.length}
               </TableCell>

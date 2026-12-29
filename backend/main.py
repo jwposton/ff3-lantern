@@ -22,6 +22,8 @@ from routes.cache import router as cache_router
 from routes.categorize import router as categorize_router
 from routes.loans import router as loans_router
 from routes.payment_run import payment_worksheet_enabled, router as payment_run_router
+from routes.reconciliation import router as reconciliation_router
+from routes.reports import router as reports_router
 from routes.transactions import router as transactions_router
 from app_clock import demo_anchor_date_str
 from cors import parse_cors_origins
@@ -56,6 +58,8 @@ app.include_router(categorize_router, prefix="/api")
 app.include_router(loans_router, prefix="/api")
 app.include_router(payment_run_router, prefix="/api")
 app.include_router(transactions_router, prefix="/api")
+app.include_router(reports_router, prefix="/api")
+app.include_router(reconciliation_router, prefix="/api")
 app.include_router(cache_router, prefix="/api")
 app.include_router(admin_config_router, prefix="/api")
 app.include_router(admin_roles_router, prefix="/api")

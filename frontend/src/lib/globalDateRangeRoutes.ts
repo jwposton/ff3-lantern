@@ -2,7 +2,9 @@
 export function pathnameUsesGlobalDateRange(pathname: string): boolean {
   if (pathname === "/") return true
   if (pathname === "/reports/transactions") return true
+  if (pathname === "/reports/reimbursement") return true
   if (pathname === "/manage/categorize") return true
+  if (pathname === "/manage/reconciliation") return true
   if (pathname === "/manage/loans/queue") return true
 
   if (pathname === "/manage/bills" || pathname.startsWith("/manage/bills/")) {

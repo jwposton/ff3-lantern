@@ -13,7 +13,9 @@ import { CashFlowSankeyPage } from "@/pages/CashFlowSankeyPage"
 import { CashFlowMomPage } from "@/pages/CashFlowMomPage"
 import { SpendingMomPage } from "@/pages/SpendingMomPage"
 import { TransactionExplorerPage } from "@/pages/TransactionExplorerPage"
+import { ReimbursementReportPage } from "@/pages/ReimbursementReportPage"
 import { CategorizePage } from "@/pages/CategorizePage"
+import { ReconciliationPage } from "@/pages/ReconciliationPage"
 import { LoansPage } from "@/pages/LoansPage"
 import { LoanProfilePage } from "@/pages/LoanProfilePage"
 import { LoanSplitsQueuePage } from "@/pages/LoanSplitsQueuePage"
@@ -64,8 +66,16 @@ export const router = createBrowserRouter([
         element: guard("transactions", <TransactionExplorerPage />),
       },
       {
+        path: "reports/reimbursement",
+        element: guard("reports", <ReimbursementReportPage />),
+      },
+      {
         path: "manage/categorize",
         element: guard("categorize", <CategorizePage />),
+      },
+      {
+        path: "manage/reconciliation",
+        element: guard("categorize", <ReconciliationPage />),
       },
       {
         path: "manage/loans",

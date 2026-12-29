@@ -15,6 +15,7 @@ FF3 Lantern adds an optional **Manage** feature (`/manage/payment-run`) that rep
 
 - Read Firefly balances and month-to-date activity on demand (**refresh**)
 - Plan payments and mark items paid for the **current calendar month**
+- Open a **past calendar month** read-only: saved planned amounts and paid flags, owed / amount due frozen at that month’s last refresh, and **Posted** amounts from Firefly payments dated in that month. Past months do not refresh. Expanding a credit card lists the closed cycle between the previous bank→card payment and the latest payment in the selected month
 - Compute **funding bucket remainings** and **SHORTFALL** from **user-editable bucket balances** (overridable when you move cash between buckets before Firefly catches up)
 - Register recurring bills in Firefly (bill + matching rule) via setup wizard
 - Never create fake transactions — optional user-approved metadata writes only (bills, rules, account notes, link withdrawal to bill)

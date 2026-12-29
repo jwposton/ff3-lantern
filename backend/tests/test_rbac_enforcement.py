@@ -416,7 +416,7 @@ async def test_require_bill_register_permission_source_routing(
 
 def test_fixtures_load(viewer_client, payment_worksheet_enabled):
     """Shared RBAC fixtures authenticate against a protected route."""
-    response = viewer_client.get("/api/payment-run", params={"month": "2026-07"})
+    response = viewer_client.get("/api/payment-run")
     assert response.status_code != 401
 
 
@@ -447,7 +447,7 @@ def test_viewer_worksheet_refresh_allowed(viewer_client, payment_worksheet_enabl
         api_token="test-token",
     )
     try:
-        response = viewer_client.post("/api/payment-run/refresh", params={"month": "2026-07"})
+        response = viewer_client.post("/api/payment-run/refresh")
         assert response.status_code != 403
     finally:
         app.dependency_overrides.pop(get_firefly_client, None)
@@ -456,7 +456,6 @@ def test_viewer_worksheet_refresh_allowed(viewer_client, payment_worksheet_enabl
 def test_viewer_worksheet_row_put_denied(viewer_client, payment_worksheet_enabled):
     response = viewer_client.put(
         "/api/payment-run/rows/test-key",
-        params={"month": "2026-07"},
         json={"planned_amount": "100.00"},
     )
     assert response.status_code == 403

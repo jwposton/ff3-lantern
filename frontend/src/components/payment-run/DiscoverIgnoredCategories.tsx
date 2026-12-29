@@ -15,11 +15,13 @@ export const discoverSelectClassName =
 type DiscoverIgnoredCategoriesProps = {
   lookbackMonths?: number
   className?: string
+  canWrite?: boolean
 }
 
 export function DiscoverIgnoredCategories({
   lookbackMonths,
   className,
+  canWrite = true,
 }: DiscoverIgnoredCategoriesProps) {
   const { data, isPending, isError } = useDiscoverSettings()
   const updateMutation = useUpdateDiscoverSettings(lookbackMonths)
@@ -97,7 +99,7 @@ export function DiscoverIgnoredCategories({
                   size="icon"
                   className="h-5 w-5 rounded-full"
                   aria-label={`Remove ${name} from ignored categories`}
-                  disabled={updateMutation.isPending}
+                  disabled={updateMutation.isPending || !canWrite}
                   onClick={() => removeCategory(name)}
                 >
                   <X className="h-3 w-3" />
@@ -116,7 +118,7 @@ export function DiscoverIgnoredCategories({
           type="button"
           variant="outline"
           size="sm"
-          disabled={updateMutation.isPending}
+          disabled={updateMutation.isPending || !canWrite}
           onClick={addSuggestedCategories}
         >
           Add suggested excludes (Gas, Restaurants, …)
@@ -131,7 +133,7 @@ export function DiscoverIgnoredCategories({
           id="discover-ignore-category"
           className={cn(discoverSelectClassName, "max-w-xs flex-1")}
           defaultValue=""
-          disabled={updateMutation.isPending || addable.length === 0}
+          disabled={updateMutation.isPending || addable.length === 0 || !canWrite}
           onChange={(event) => {
             const value = event.target.value
             if (!value) return

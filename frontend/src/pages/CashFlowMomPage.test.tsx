@@ -49,7 +49,8 @@ describe("CashFlowMomPage", () => {
 describe("routes", () => {
   it("registers reports/cash-flow/mom to CashFlowMomPage", async () => {
     const { router } = await import("@/routes")
-    const cashFlowMomRoute = router.routes[0]?.children?.find(
+    const appRoute = router.routes.find((route) => route.path === "/")
+    const cashFlowMomRoute = appRoute?.children?.find(
       (route) => route.path === "reports/cash-flow/mom",
     )
     expect(cashFlowMomRoute).toBeDefined()

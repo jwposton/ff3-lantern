@@ -143,6 +143,142 @@ def test_get_worksheet_does_not_call_firefly(monkeypatch, client, data_dir, paym
     assert len(response.json()["credit_cards"]) == 1
 
 
+def test_past_month_get_fills_posted_without_refresh(
+    monkeypatch, client, data_dir, payment_worksheet_env
+):
+    import asyncio
+
+    asyncio.run(_seed_worksheet_snapshot("2020-01"))
+
+    from routes import payment_run as payment_run_mod
+
+    class _FakeFirefly(FireflyClient):
+        async def fetch_splits(self, start, end):
+            return []
+
+        async def fetch_accounts(self):
+            return {
+                "cc1": {
+                    "name": "Chase VISA",
+                    "type": "Asset account",
+                    "role": "Credit card",
+                }
+            }
+
+        async def fetch_bill_transactions(self, bill_id, start, end):
+            return []
+
+        async def fetch_account(self, account_id):
+            return {"id": account_id, "attributes": {"notes": ""}}
+
+    def _fake_client():
+        return _FakeFirefly(
+            transport=httpx.MockTransport(lambda r: httpx.Response(500)),
+            base_url="https://firefly.example",
+            api_token="tok",
+        )
+
+    from main import app
+
+    app.dependency_overrides[payment_run_mod.get_firefly_client] = _fake_client
+    try:
+        response = client.get("/api/payment-run", params={"month": "2020-01"})
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["read_only"] is True
+    assert body["credit_cards"][0]["posted_amount"] == "0.00"
+    assert body["credit_cards"][0]["owed"] == "1200.00"
+    assert body["credit_cards"][0]["new_transactions"] == []
+
+
+def test_past_month_get_survives_missing_firefly_bill(
+    monkeypatch, client, data_dir, payment_worksheet_env
+):
+    import asyncio
+
+    async def _seed() -> None:
+        await sidecar_db.insert_worksheet_registry(
+            {
+                "firefly_bill_id": "missing-bill",
+                "worksheet_section": "bills",
+                "funding_bucket_key": "checking",
+                "amount_mode": "recurring",
+                "planned_sync": "fixed",
+                "payment_rail": "bank",
+                "rule_id": "rule-missing",
+                "row_label": "Gone",
+            }
+        )
+
+    asyncio.run(_seed())
+
+    from routes import payment_run as payment_run_mod
+
+    class _FakeFirefly(FireflyClient):
+        async def fetch_splits(self, start, end):
+            return []
+
+        async def fetch_accounts(self):
+            return {
+                "cc1": {
+                    "name": "Chase VISA",
+                    "type": "Asset account",
+                    "role": "Credit card",
+                }
+            }
+
+        async def fetch_bill_transactions(self, bill_id, start, end):
+            raise RuntimeError(
+                'Firefly API error 404: {"message":"Resource not found"}'
+            )
+
+        async def fetch_account(self, account_id):
+            return {"id": account_id, "attributes": {"notes": ""}}
+
+    def _fake_client():
+        return _FakeFirefly(
+            transport=httpx.MockTransport(lambda r: httpx.Response(500)),
+            base_url="https://firefly.example",
+            api_token="tok",
+        )
+
+    from main import app
+
+    app.dependency_overrides[payment_run_mod.get_firefly_client] = _fake_client
+    try:
+        response = client.get("/api/payment-run", params={"month": "2020-01"})
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["read_only"] is True
+    gone = next(row for row in body["bills"] if row["row_label"] == "Gone")
+    assert gone["posted_amount"] == "0.00"
+
+
+def test_past_month_refresh_and_writes_are_rejected(
+    monkeypatch, client, data_dir, payment_worksheet_env
+):
+    response = client.post("/api/payment-run/refresh", params={"month": "2020-01"})
+    assert response.status_code == 409
+    put_row = client.put(
+        "/api/payment-run/rows/bill:1",
+        params={"month": "2020-01"},
+        json={"planned_amount": "10.00"},
+    )
+    assert put_row.status_code == 409
+    put_balance = client.put(
+        "/api/payment-run/buckets/checking/balance",
+        params={"month": "2020-01"},
+        json={"user_balance": "10.00"},
+    )
+    assert put_balance.status_code == 409
+
+
 def test_put_worksheet_updates_get_envelope(monkeypatch, client, data_dir, payment_worksheet_env):
     month = current_month_key()
     import asyncio
@@ -336,6 +472,30 @@ def test_put_worksheet_respects_month_param(
                         "id": "cc1",
                         "attributes": json.loads(request.content),
                     }
+                },
+            )
+        if request.url.path == "/api/v1/accounts" and request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [],
+                    "meta": {"pagination": {"current_page": 1, "total_pages": 1}},
+                },
+            )
+        if request.url.path == "/api/v1/transactions" and request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [],
+                    "meta": {"pagination": {"current_page": 1, "total_pages": 1}},
+                },
+            )
+        if "/api/v1/bills/" in request.url.path and request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [],
+                    "meta": {"pagination": {"current_page": 1, "total_pages": 1}},
                 },
             )
         return httpx.Response(404)
@@ -694,22 +854,23 @@ def test_get_worksheet_bills(monkeypatch, client, data_dir, payment_worksheet_en
                 }
             },
         }
+        month = current_month_key()
         await sidecar_db.upsert_worksheet_refresh(
-            month="2026-07",
+            month=month,
             refreshed_at="2026-07-03T12:00:00Z",
             balances_json=json.dumps(balances),
         )
         await sidecar_db.upsert_worksheet_state_row(
             row_key=bill_row_key(reg_id),
             row_type="bill",
-            month="2026-07",
+            month=month,
             planned_amount="99.00",
             planned_amount_override=0,
         )
         return reg_id
 
     reg_id = asyncio.run(_seed())
-    response = client.get("/api/payment-run", params={"month": "2026-07"})
+    response = client.get("/api/payment-run", params={"month": current_month_key()})
     assert response.status_code == 200
     body = response.json()
     assert len(body["bills"]) == 1

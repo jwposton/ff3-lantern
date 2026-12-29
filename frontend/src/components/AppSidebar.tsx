@@ -9,6 +9,7 @@ import {
   LogOut,
   PiggyBank,
   Receipt,
+  Scale,
   ScanSearch,
   ScrollText,
   Shield,
@@ -97,6 +98,13 @@ const baseManageNavItems: NavItem[] = [
     to: "/manage/categorize",
     label: "Categorize",
     icon: Tags,
+    end: true,
+    resource: "categorize",
+  },
+  {
+    to: "/manage/reconciliation",
+    label: "Reconciliation",
+    icon: Scale,
     end: true,
     resource: "categorize",
   },
@@ -226,6 +234,17 @@ function ChartsNavGroup({ canSee }: { canSee: (resource: string) => boolean }) {
       <SidebarGroupContent>
         <SidebarMenu>
           <NavItems items={chartNavItems} />
+          <NavItems
+            items={[
+              {
+                to: "/reports/reimbursement",
+                label: "Reimbursement",
+                icon: Receipt,
+                end: true,
+                resource: "reports",
+              },
+            ]}
+          />
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>

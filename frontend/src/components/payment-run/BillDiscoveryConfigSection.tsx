@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/card"
 import { DiscoverIgnoredCategories } from "@/components/payment-run/DiscoverIgnoredCategories"
 import { DiscoverIgnoredPayees } from "@/components/payment-run/DiscoverIgnoredPayees"
+import { useCanWriteResource } from "@/hooks/useCanWriteResource"
 import { useDiscoverSettings } from "@/hooks/useDiscoverSettings"
 
 function formatSummary(categoryCount: number, payeeCount: number): string {
@@ -24,6 +25,7 @@ function formatSummary(categoryCount: number, payeeCount: number): string {
 
 export function BillDiscoveryConfigSection() {
   const { data } = useDiscoverSettings()
+  const canWrite = useCanWriteResource("bill_discover")
   const categoryCount = data?.ignored_categories.length ?? 0
   const payeeCount = data?.ignored_payees.length ?? 0
 
@@ -38,8 +40,8 @@ export function BillDiscoveryConfigSection() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        <DiscoverIgnoredCategories />
-        <DiscoverIgnoredPayees />
+        <DiscoverIgnoredCategories canWrite={canWrite} />
+        <DiscoverIgnoredPayees canWrite={canWrite} />
       </CardContent>
     </Card>
   )

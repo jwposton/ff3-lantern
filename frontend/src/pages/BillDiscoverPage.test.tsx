@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 
 import { DateRangeProvider } from "@/context/DateRangeContext"
+import { AuthProvider } from "@/context/AuthContext"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { BillDiscoverPage } from "./BillDiscoverPage"
+import type { AuthMe } from "@/lib/authApi"
 import { registeredBillsQueryKey } from "@/hooks/useBillHistory"
 import {
   groupByPayee,
@@ -237,6 +239,7 @@ function TestProviders({
   return (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
+        <AuthProvider>
         <DateRangeProvider>
           <TooltipProvider>
             <Routes>
@@ -248,6 +251,7 @@ function TestProviders({
             </Routes>
           </TooltipProvider>
         </DateRangeProvider>
+        </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>
   )
@@ -260,6 +264,8 @@ function mockDiscoverFetch(options: {
   delaySuggestions?: boolean
   worksheet?: PaymentWorksheetEnvelope
   transactionEnvelopes?: typeof TXN_ENVELOPES
+  authMe?: AuthMe | null
+  secured?: boolean
 }) {
   const paymentEnabled = options.paymentEnabled ?? true
   const suggestions = options.suggestions ?? SUGGESTIONS_FIXTURE
@@ -279,6 +285,30 @@ function mockDiscoverFetch(options: {
   const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input)
     const method = init?.method ?? "GET"
+
+    if (url.includes("/api/auth/config")) {
+      const secured = options.secured ?? false
+      return new Response(
+        JSON.stringify({
+          auth_mode: secured ? "local" : "none",
+          secured,
+        }),
+        { status: 200 },
+      )
+    }
+
+    if (url.includes("/api/auth/refresh")) {
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    }
+
+    if (url.includes("/api/auth/me")) {
+      if (!options.authMe) {
+        return new Response(JSON.stringify({ detail: "Not authenticated" }), {
+          status: 401,
+        })
+      }
+      return new Response(JSON.stringify(options.authMe), { status: 200 })
+    }
 
     if (url.includes("/health")) {
       return new Response(
@@ -787,19 +817,21 @@ describe("BillDiscoverPage", () => {
 
     render(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={["/manage/payment-run/discover"]}>
-          <DateRangeProvider>
-            <TooltipProvider>
-              <Routes>
-                <Route path="/" element={<div>Home page</div>} />
-                <Route
-                  path="/manage/payment-run/discover"
-                  element={<BillDiscoverPage />}
-                />
-              </Routes>
-            </TooltipProvider>
-          </DateRangeProvider>
-        </MemoryRouter>
+        <AuthProvider>
+          <MemoryRouter initialEntries={["/manage/payment-run/discover"]}>
+            <DateRangeProvider>
+              <TooltipProvider>
+                <Routes>
+                  <Route path="/" element={<div>Home page</div>} />
+                  <Route
+                    path="/manage/payment-run/discover"
+                    element={<BillDiscoverPage />}
+                  />
+                </Routes>
+              </TooltipProvider>
+            </DateRangeProvider>
+          </MemoryRouter>
+        </AuthProvider>
       </QueryClientProvider>,
     )
 
@@ -1182,19 +1214,21 @@ describe("BillDiscoverPage", () => {
 
     render(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={["/manage/payment-run/discover?lookback=12"]}>
-          <DateRangeProvider>
-            <TooltipProvider>
-              <Routes>
-                <Route path="/" element={<div>Home page</div>} />
-                <Route
-                  path="/manage/payment-run/discover"
-                  element={<BillDiscoverPage />}
-                />
-              </Routes>
-            </TooltipProvider>
-          </DateRangeProvider>
-        </MemoryRouter>
+        <AuthProvider>
+          <MemoryRouter initialEntries={["/manage/payment-run/discover?lookback=12"]}>
+            <DateRangeProvider>
+              <TooltipProvider>
+                <Routes>
+                  <Route path="/" element={<div>Home page</div>} />
+                  <Route
+                    path="/manage/payment-run/discover"
+                    element={<BillDiscoverPage />}
+                  />
+                </Routes>
+              </TooltipProvider>
+            </DateRangeProvider>
+          </MemoryRouter>
+        </AuthProvider>
       </QueryClientProvider>,
     )
 
@@ -1346,5 +1380,100 @@ describe("BillDiscoverPage", () => {
     expect(
       screen.getAllByRole("region", { name: /Withdrawals for Netflix/ }).length,
     ).toBeGreaterThan(0)
+  })
+
+  it("disables Adopt and Ignore for a Viewer without bill discovery write", async () => {
+    mockDiscoverFetch({
+      suggestions: MULTI_PAYEE_SUGGESTIONS,
+      secured: true,
+      authMe: {
+        user: { id: 2, username: "viewer", display_name: "Viewer", role_id: 2 },
+        must_change_password: false,
+        is_system_admin: false,
+        permissions: {
+          dashboard: "read",
+          reports: "read",
+          transactions: "read",
+          payment_worksheet: "read",
+          bill_discover: "read",
+          bills: "read",
+          liabilities: "read",
+          categorize: "none",
+          loans: "none",
+          payment_setup: "none",
+          admin: "none",
+          ops_cache: "none",
+        },
+      },
+    })
+
+    render(
+      <TestProviders>
+        <BillDiscoverPage />
+      </TestProviders>,
+    )
+
+    await waitFor(() => {
+      const adopt = screen.getAllByRole("button", {
+        name: "Adopt Spotify as bill",
+      })
+      expect(adopt.length).toBeGreaterThan(0)
+      expect(adopt[0]).toHaveProperty("disabled", true)
+    })
+    for (const button of screen.getAllByRole("button", {
+      name: "Adopt Spotify as bill",
+    })) {
+      expect(button).toHaveProperty("disabled", true)
+    }
+    for (const button of screen.getAllByRole("button", {
+      name: "Ignore options for Spotify",
+    })) {
+      expect(button).toHaveProperty("disabled", true)
+    }
+    expect(screen.getByRole("button", { name: "Refresh" })).toHaveProperty(
+      "disabled",
+      false,
+    )
+  })
+
+  it("keeps Adopt enabled when the role has bill discovery write", async () => {
+    mockDiscoverFetch({
+      suggestions: MULTI_PAYEE_SUGGESTIONS,
+      secured: true,
+      authMe: {
+        user: { id: 3, username: "member", display_name: "Member", role_id: 3 },
+        must_change_password: false,
+        is_system_admin: false,
+        permissions: {
+          dashboard: "read",
+          reports: "read",
+          transactions: "read",
+          payment_worksheet: "write",
+          bill_discover: "write",
+          bills: "write",
+          liabilities: "read",
+          categorize: "none",
+          loans: "none",
+          payment_setup: "none",
+          admin: "none",
+          ops_cache: "none",
+        },
+      },
+    })
+
+    render(
+      <TestProviders>
+        <BillDiscoverPage />
+      </TestProviders>,
+    )
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByRole("button", { name: "Adopt Spotify as bill" }).length,
+      ).toBeGreaterThan(0)
+    })
+    expect(
+      screen.getAllByRole("button", { name: "Adopt Spotify as bill" })[0],
+    ).toHaveProperty("disabled", false)
   })
 })

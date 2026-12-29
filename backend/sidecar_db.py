@@ -256,6 +256,20 @@ CREATE TABLE IF NOT EXISTS discover_settings (
   defaults_version INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS reimbursement_report_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  expense_budget TEXT,
+  reimbursement_category TEXT
+);
+
+CREATE TABLE IF NOT EXISTS reconciliation_checks (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  out_categories_json TEXT NOT NULL DEFAULT '[]',
+  in_categories_json TEXT NOT NULL DEFAULT '[]',
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS cc_worksheet_profiles (
   firefly_account_id TEXT PRIMARY KEY,
   included INTEGER NOT NULL DEFAULT 1,
@@ -3247,6 +3261,174 @@ async def count_users_for_role(role_id: int) -> int:
         )
         row = await cursor.fetchone()
         return int(row[0]) if row else 0
+
+
+def _json_string_list(raw: Any) -> list[str]:
+    if isinstance(raw, list):
+        values = raw
+    else:
+        try:
+            values = json.loads(raw or "[]")
+        except (json.JSONDecodeError, TypeError):
+            values = []
+    if not isinstance(values, list):
+        return []
+    return _dedupe_string_list(values)
+
+
+async def get_reimbursement_report_settings() -> dict[str, str | None]:
+    await init_db()
+    async with aiosqlite.connect(get_db_path()) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            """
+            SELECT expense_budget, reimbursement_category
+            FROM reimbursement_report_settings WHERE id = 1
+            """
+        )
+        row = await cursor.fetchone()
+        if row is None:
+            return {"expense_budget": None, "reimbursement_category": None}
+        budget = (row["expense_budget"] or "").strip() or None
+        category = (row["reimbursement_category"] or "").strip() or None
+        return {"expense_budget": budget, "reimbursement_category": category}
+
+
+async def update_reimbursement_report_settings(
+    *,
+    expense_budget: str | None,
+    reimbursement_category: str | None,
+) -> dict[str, str | None]:
+    await init_db()
+    budget = (expense_budget or "").strip() or None
+    category = (reimbursement_category or "").strip() or None
+    async with aiosqlite.connect(get_db_path()) as db:
+        await db.execute(
+            """
+            INSERT INTO reimbursement_report_settings (
+              id, expense_budget, reimbursement_category
+            ) VALUES (1, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              expense_budget = excluded.expense_budget,
+              reimbursement_category = excluded.reimbursement_category
+            """,
+            (budget, category),
+        )
+        await db.commit()
+    return {"expense_budget": budget, "reimbursement_category": category}
+
+
+def _serialize_reconciliation_check(row: aiosqlite.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "out_categories": _json_string_list(row["out_categories_json"]),
+        "in_categories": _json_string_list(row["in_categories_json"]),
+        "sort_order": int(row["sort_order"]),
+    }
+
+
+async def list_reconciliation_checks() -> list[dict[str, Any]]:
+    await init_db()
+    async with aiosqlite.connect(get_db_path()) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            """
+            SELECT id, name, out_categories_json, in_categories_json, sort_order
+            FROM reconciliation_checks
+            ORDER BY sort_order, name COLLATE NOCASE
+            """
+        )
+        rows = await cursor.fetchall()
+        return [_serialize_reconciliation_check(row) for row in rows]
+
+
+async def get_reconciliation_check(check_id: str) -> dict[str, Any] | None:
+    await init_db()
+    async with aiosqlite.connect(get_db_path()) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            """
+            SELECT id, name, out_categories_json, in_categories_json, sort_order
+            FROM reconciliation_checks WHERE id = ?
+            """,
+            (check_id,),
+        )
+        row = await cursor.fetchone()
+        return _serialize_reconciliation_check(row) if row else None
+
+
+async def insert_reconciliation_check(
+    *,
+    check_id: str,
+    name: str,
+    out_categories: list[str],
+    in_categories: list[str],
+) -> dict[str, Any]:
+    await init_db()
+    async with aiosqlite.connect(get_db_path()) as db:
+        cursor = await db.execute(
+            "SELECT COALESCE(MAX(sort_order), -1) FROM reconciliation_checks"
+        )
+        row = await cursor.fetchone()
+        sort_order = int(row[0]) + 1 if row else 0
+        await db.execute(
+            """
+            INSERT INTO reconciliation_checks (
+              id, name, out_categories_json, in_categories_json, sort_order
+            ) VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                check_id,
+                name,
+                json.dumps(_dedupe_string_list(out_categories)),
+                json.dumps(_dedupe_string_list(in_categories)),
+                sort_order,
+            ),
+        )
+        await db.commit()
+    created = await get_reconciliation_check(check_id)
+    assert created is not None
+    return created
+
+
+async def update_reconciliation_check(
+    check_id: str,
+    *,
+    name: str,
+    out_categories: list[str],
+    in_categories: list[str],
+) -> dict[str, Any] | None:
+    await init_db()
+    async with aiosqlite.connect(get_db_path()) as db:
+        cursor = await db.execute(
+            """
+            UPDATE reconciliation_checks
+            SET name = ?, out_categories_json = ?, in_categories_json = ?
+            WHERE id = ?
+            """,
+            (
+                name,
+                json.dumps(_dedupe_string_list(out_categories)),
+                json.dumps(_dedupe_string_list(in_categories)),
+                check_id,
+            ),
+        )
+        await db.commit()
+        if cursor.rowcount == 0:
+            return None
+    return await get_reconciliation_check(check_id)
+
+
+async def delete_reconciliation_check(check_id: str) -> bool:
+    await init_db()
+    async with aiosqlite.connect(get_db_path()) as db:
+        cursor = await db.execute(
+            "DELETE FROM reconciliation_checks WHERE id = ?",
+            (check_id,),
+        )
+        await db.commit()
+        return cursor.rowcount > 0
 
 
 async def duplicate_role_permissions(source_id: int, target_id: int) -> None:

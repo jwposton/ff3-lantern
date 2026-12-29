@@ -11,9 +11,13 @@ import { cn } from "@/lib/utils"
 
 type DiscoverIgnoredPayeesProps = {
   className?: string
+  canWrite?: boolean
 }
 
-export function DiscoverIgnoredPayees({ className }: DiscoverIgnoredPayeesProps) {
+export function DiscoverIgnoredPayees({
+  className,
+  canWrite = true,
+}: DiscoverIgnoredPayeesProps) {
   const { data, isPending, isError } = useDiscoverSettings()
   const updateMutation = useUpdateDiscoverSettings()
 
@@ -66,7 +70,7 @@ export function DiscoverIgnoredPayees({ className }: DiscoverIgnoredPayeesProps)
                   size="icon"
                   className="h-5 w-5 rounded-full"
                   aria-label={`Remove ${name} from ignored payees`}
-                  disabled={updateMutation.isPending}
+                  disabled={updateMutation.isPending || !canWrite}
                   onClick={() => removePayee(name)}
                 >
                   <X className="h-3 w-3" />

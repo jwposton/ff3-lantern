@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight } from "lucide-react"
 import { Fragment } from "react"
 
 import { BillSuggestionIgnoreMenu } from "@/components/payment-run/BillSuggestionIgnoreMenu"
+import { PermissionHint } from "@/components/PermissionHint"
 import { BillSuggestionTransactionsPanel } from "@/components/payment-run/BillSuggestionTransactionsPanel"
 import { COMPACT_TABLE } from "@/components/payment-run/worksheetTableUtils"
 import { Badge } from "@/components/ui/badge"
@@ -148,6 +149,7 @@ type BillSuggestionBucketSectionProps = {
   expandedIds: Set<string>
   onToggleExpanded: (id: string) => void
   lookbackMonths: number
+  canWrite?: boolean
 }
 
 function DesktopExpandChevron({
@@ -231,7 +233,9 @@ export function BillSuggestionBucketSection({
   expandedIds,
   onToggleExpanded,
   lookbackMonths,
+  canWrite = true,
 }: BillSuggestionBucketSectionProps) {
+  const writeHint = "Bill discovery write permission is required to adopt or ignore."
   return (
     <Card>
       <CardHeader className="pb-2">
@@ -311,19 +315,23 @@ export function BillSuggestionBucketSection({
                       </TableCell>
                       <TableCell className={DATA_CELL_CLASS}>
                         <div className="flex flex-nowrap items-center justify-center gap-0.5">
-                          <Button
-                            type="button"
-                            size="xs"
-                            aria-label={`Adopt ${row.merchant} as bill`}
-                            onClick={() => onAdopt(row)}
-                          >
-                            Adopt
-                          </Button>
+                          <PermissionHint allowed={canWrite} message={writeHint}>
+                            <Button
+                              type="button"
+                              size="xs"
+                              aria-label={`Adopt ${row.merchant} as bill`}
+                              disabled={!canWrite}
+                              onClick={() => onAdopt(row)}
+                            >
+                              Adopt
+                            </Button>
+                          </PermissionHint>
                           <BillSuggestionIgnoreMenu
                             row={row}
                             payeeSectionRowCount={rows.length}
                             lookbackMonths={lookbackMonths}
                             size="xs"
+                            canWrite={canWrite}
                           />
                         </div>
                       </TableCell>
@@ -407,18 +415,22 @@ export function BillSuggestionBucketSection({
                   />
                 ) : null}
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    className="min-h-[44px] flex-1"
-                    aria-label={`Adopt ${row.merchant} as bill`}
-                    onClick={() => onAdopt(row)}
-                  >
-                    Adopt
-                  </Button>
+                  <PermissionHint allowed={canWrite} message={writeHint}>
+                    <Button
+                      type="button"
+                      className="min-h-[44px] flex-1"
+                      aria-label={`Adopt ${row.merchant} as bill`}
+                      disabled={!canWrite}
+                      onClick={() => onAdopt(row)}
+                    >
+                      Adopt
+                    </Button>
+                  </PermissionHint>
                   <BillSuggestionIgnoreMenu
                     row={row}
                     payeeSectionRowCount={rows.length}
                     lookbackMonths={lookbackMonths}
+                    canWrite={canWrite}
                   />
                 </div>
               </div>

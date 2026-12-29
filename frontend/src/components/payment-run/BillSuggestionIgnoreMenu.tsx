@@ -11,6 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { PermissionHint } from "@/components/PermissionHint"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -34,6 +35,7 @@ type BillSuggestionIgnoreMenuProps = {
   payeeSectionRowCount: number
   lookbackMonths: number
   size?: "xs" | "sm"
+  canWrite?: boolean
 }
 
 function categoryLabel(category: string | undefined | null): string {
@@ -46,6 +48,7 @@ export function BillSuggestionIgnoreMenu({
   payeeSectionRowCount,
   lookbackMonths,
   size = "sm",
+  canWrite = true,
 }: BillSuggestionIgnoreMenuProps) {
   const { data: settings } = useDiscoverSettings()
   const ignorePayeeMutation = useIgnorePayee(lookbackMonths)
@@ -91,18 +94,23 @@ export function BillSuggestionIgnoreMenu({
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            size={size}
-            disabled={pendingLoading}
-            aria-label={`Ignore options for ${row.merchant}`}
-          >
-            Ignore
-            <ChevronDown className="size-3" aria-hidden />
-          </Button>
-        </DropdownMenuTrigger>
+        <PermissionHint
+          allowed={canWrite}
+          message="Bill discovery write permission is required to adopt or ignore."
+        >
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size={size}
+              disabled={pendingLoading || !canWrite}
+              aria-label={`Ignore options for ${row.merchant}`}
+            >
+              Ignore
+              <ChevronDown className="size-3" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+        </PermissionHint>
         <DropdownMenuContent align="end">
           <DropdownMenuItem
             disabled={!canIgnorePayee}

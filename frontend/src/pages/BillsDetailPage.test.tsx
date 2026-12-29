@@ -4,6 +4,8 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 
+import { AuthProvider } from "@/context/AuthContext"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { BillsDetailPage } from "./BillsDetailPage"
 import type {
   BillForecast,
@@ -174,12 +176,16 @@ function TestProviders({
   })
   return (
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[initialEntry]}>
-        <Routes>
-          <Route path="/manage/bills" element={children} />
-          <Route path="/manage/bills/:registryId" element={children} />
-        </Routes>
-      </MemoryRouter>
+      <AuthProvider>
+        <TooltipProvider>
+          <MemoryRouter initialEntries={[initialEntry]}>
+            <Routes>
+              <Route path="/manage/bills" element={children} />
+              <Route path="/manage/bills/:registryId" element={children} />
+            </Routes>
+          </MemoryRouter>
+        </TooltipProvider>
+      </AuthProvider>
     </QueryClientProvider>
   )
 }

@@ -42,7 +42,7 @@ import type {
 } from "@/lib/paymentRunApi"
 import { cn } from "@/lib/utils"
 
-const COLUMN_COUNT = 14
+const COLUMN_COUNT = 15
 
 /** Bucket, limit, due, APR, util — detail columns shown from xl up to avoid horizontal scroll. */
 const XL_COL = "hidden xl:table-cell"
@@ -58,6 +58,8 @@ type CreditCardsTableProps = {
   ) => Promise<void>
   onPaidChange: (row: CreditCardRow, paid: boolean) => Promise<void>
   onEditDetails?: (row: CreditCardRow) => void
+  readOnly?: boolean
+  showPosted?: boolean
 }
 
 type CcSortKey =
@@ -590,7 +592,10 @@ export function CreditCardsTable({
   onPlannedBlur,
   onPaidChange,
   onEditDetails,
+  readOnly = false,
+  showPosted = false,
 }: CreditCardsTableProps) {
+  const columnCount = showPosted ? COLUMN_COUNT : COLUMN_COUNT - 1
   const totals = useMemo(() => computeCreditCardSubtotals(rows), [rows])
   const paidCount = totals.paid_count
   const [expandedRows, setExpandedRows] = useState<Set<string>>(() => new Set())
@@ -762,6 +767,9 @@ export function CreditCardsTable({
                 onSort={toggleSort}
                 align="right"
               />
+              {showPosted ? (
+                <TableHead className="w-[6rem] text-right">Posted</TableHead>
+              ) : null}
               <SortableHead
                 label="Paid"
                 columnKey="paid"
@@ -784,7 +792,7 @@ export function CreditCardsTable({
                 row.account_id,
               )
               const activity = row.new_transactions ?? []
-              const canExpand = activity.length > 0
+              const canExpand = showPosted || activity.length > 0
               const isExpanded = expandedRows.has(row.row_key)
               return (
                 <Fragment key={row.row_key}>
@@ -877,12 +885,23 @@ export function CreditCardsTable({
                       {formatDisplayAmount(row.fees)}
                     </TableCell>
                     <TableCell className="text-right">
-                      <PlannedAmountInput
-                        row={row}
-                        isPaid={isPaid}
-                        onCommit={onPlannedBlur}
-                      />
+                      {readOnly ? (
+                        <span className="tabular-nums">
+                          {formatDisplayAmount(row.planned_amount)}
+                        </span>
+                      ) : (
+                        <PlannedAmountInput
+                          row={row}
+                          isPaid={isPaid}
+                          onCommit={onPlannedBlur}
+                        />
+                      )}
                     </TableCell>
+                    {showPosted ? (
+                      <TableCell className="text-right tabular-nums">
+                        {formatDisplayAmount(row.posted_amount ?? "0.00")}
+                      </TableCell>
+                    ) : null}
                     <TableCell className="text-center">
                       <input
                         type="checkbox"
@@ -890,6 +909,7 @@ export function CreditCardsTable({
                         className="size-3.5"
                         aria-label={`Mark ${cardName} paid`}
                         checked={isPaid}
+                        disabled={readOnly}
                         onChange={(event) =>
                           void onPaidChange(row, event.target.checked)
                         }
@@ -903,7 +923,7 @@ export function CreditCardsTable({
                             rowName={cardName}
                           />
                         ) : null}
-                        {onEditDetails ? (
+                        {!readOnly && onEditDetails ? (
                           <button
                             type="button"
                             className="text-muted-foreground hover:text-foreground rounded p-0.5"
@@ -912,7 +932,7 @@ export function CreditCardsTable({
                           >
                             <Pencil className="size-3" aria-hidden />
                           </button>
-                        ) : (
+                        ) : !readOnly ? (
                           <Link
                             to={`/manage/payment-run/cards/${encodeURIComponent(row.account_id)}`}
                             className="text-muted-foreground hover:text-foreground inline-flex rounded p-0.5"
@@ -920,13 +940,13 @@ export function CreditCardsTable({
                           >
                             <Pencil className="size-3" aria-hidden />
                           </Link>
-                        )}
+                        ) : null}
                       </div>
                     </TableCell>
                   </TableRow>
                   {isExpanded && canExpand ? (
                     <TableRow className="hover:bg-transparent">
-                      <TableCell colSpan={COLUMN_COUNT} className="p-0">
+                      <TableCell colSpan={columnCount} className="p-0">
                         <NewActivitySubTable
                           transactions={activity}
                           fireflyBaseUrl={fireflyBaseUrl}
@@ -984,6 +1004,19 @@ export function CreditCardsTable({
                 >
                   {formatDisplayAmount(totals.planned_amount)}
                 </TableCell>
+                {showPosted ? (
+                  <TableCell className="text-right tabular-nums">
+                    {formatDisplayAmount(
+                      rows
+                        .reduce(
+                          (sum, row) =>
+                            sum + parseAmount(row.posted_amount ?? "0"),
+                          0,
+                        )
+                        .toFixed(2),
+                    )}
+                  </TableCell>
+                ) : null}
                 <TableCell className="text-center tabular-nums text-muted-foreground font-normal">
                   {paidCount}/{rows.length}
                 </TableCell>

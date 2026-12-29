@@ -68,6 +68,7 @@ from payment_worksheet_cc_history import (
     splits_to_cc_history_transactions,
 )
 from payment_worksheet_compute import _row_type_from_key, _resolve_external_link, bill_row_key, build_worksheet_envelope
+from payment_worksheet_history import enrich_past_month_envelope
 from payment_worksheet_liabilities import (
     compute_liability_display_fields,
     draft_planned_amount,
@@ -375,6 +376,14 @@ def _validate_month(month: str) -> str:
     return month
 
 
+def _require_current_month(month: str) -> None:
+    if month != current_month_key():
+        raise HTTPException(
+            status_code=409,
+            detail="Past months are read-only.",
+        )
+
+
 def _validate_amount(value: str, field_name: str) -> str:
     try:
         amount = Decimal(str(value))
@@ -525,9 +534,12 @@ async def get_payment_worksheet(
     month: str | None = None,
     _: None = Depends(require_payment_worksheet),
     __: int = Depends(require_permission("payment_worksheet", "read")),
+    client: FireflyClient = Depends(get_firefly_client),
 ):
     target_month = _validate_month(month or current_month_key())
     envelope = await build_worksheet_envelope(target_month)
+    if target_month != current_month_key():
+        envelope = await enrich_past_month_envelope(client, envelope, target_month)
     base = firefly_public_base_url()
     if base:
         envelope["firefly_base_url"] = base
@@ -543,6 +555,7 @@ async def update_bucket_balance(
     __: int = Depends(require_permission("payment_worksheet", "write")),
 ):
     target_month = _validate_month(month or current_month_key())
+    _require_current_month(target_month)
     existing_bucket = await sidecar_db.get_funding_bucket(bucket_id)
     if existing_bucket is None:
         raise HTTPException(status_code=404, detail="Bucket not found.")
@@ -587,6 +600,7 @@ async def update_row_state(
     __: int = Depends(require_permission("payment_worksheet", "write")),
 ):
     target_month = _validate_month(month or current_month_key())
+    _require_current_month(target_month)
     existing_rows = await sidecar_db.get_worksheet_state_for_month(target_month)
     existing = next((row for row in existing_rows if row["row_key"] == row_key), None)
 
@@ -646,6 +660,7 @@ async def refresh_payment_worksheet(
 ):
     target_month = month or current_month_key()
     _validate_month(target_month)
+    _require_current_month(target_month)
     return await run_refresh(client, target_month)
 
 
