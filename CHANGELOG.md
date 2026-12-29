@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Past-month worksheet load** — opening a previous month starts with that month and the prior month, then keeps looking back only until each card’s previous payment is found (#173)
+
 ## [3.1.2] - 2026-12-29
 
 ### Added

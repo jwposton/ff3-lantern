@@ -1,12 +1,17 @@
-"""Past-month posted amounts and closed credit-card cycles (#167)."""
+"""Past-month posted amounts and closed credit-card cycles (#167, #173)."""
 
 from __future__ import annotations
 
+import asyncio
+
 from payment_worksheet_history import (
     bill_posted_amount,
+    cards_missing_prior_payment,
     closed_cc_cycle,
     credit_card_posted_amount,
+    fetch_splits_for_closed_cycles,
 )
+from payment_worksheet_refresh import _activity_fetch_start
 
 
 def _payment(card_id: str, date: str, amount: str = "100.00") -> dict:
@@ -39,6 +44,62 @@ def _charge(card_id: str, date: str, amount: str, description: str) -> dict:
         "description": description,
         "category_name": "Groceries",
     }
+
+
+def test_past_month_cycle_lookback_starts_previous_month():
+    assert _activity_fetch_start("2026-11") == "2026-10-01"
+    assert _activity_fetch_start("2026-01") == "2025-12-01"
+
+
+def test_cards_missing_prior_payment_only_when_month_was_paid():
+    splits = [
+        _payment("cc1", "2026-06-18"),
+        _payment("cc2", "2026-05-20"),
+        _payment("cc2", "2026-06-12"),
+    ]
+    assert cards_missing_prior_payment(splits, ["cc1", "cc2", "cc3"], "2026-06") == [
+        "cc1"
+    ]
+
+
+class _WindowClient:
+    def __init__(self, windows: dict[tuple[str, str], list[dict]]):
+        self.windows = windows
+        self.calls: list[tuple[str, str]] = []
+
+    async def fetch_splits(self, start: str, end: str) -> list[dict]:
+        self.calls.append((start, end))
+        return list(self.windows.get((start, end), []))
+
+
+def test_fetch_splits_stops_after_previous_month_when_prior_payment_exists():
+    client = _WindowClient(
+        {
+            ("2026-05-01", "2026-06-30"): [
+                _payment("cc1", "2026-05-20"),
+                _payment("cc1", "2026-06-18"),
+            ]
+        }
+    )
+    splits = asyncio.run(fetch_splits_for_closed_cycles(client, "2026-06", ["cc1"]))
+    assert client.calls == [("2026-05-01", "2026-06-30")]
+    assert [row["date"] for row in splits] == ["2026-05-20", "2026-06-18"]
+
+
+def test_fetch_splits_walks_back_until_prior_payment():
+    client = _WindowClient(
+        {
+            ("2026-05-01", "2026-06-30"): [_payment("cc1", "2026-06-18")],
+            ("2026-04-01", "2026-04-30"): [_payment("cc1", "2026-04-22")],
+        }
+    )
+    splits = asyncio.run(fetch_splits_for_closed_cycles(client, "2026-06", ["cc1"]))
+    assert client.calls == [
+        ("2026-05-01", "2026-06-30"),
+        ("2026-04-01", "2026-04-30"),
+    ]
+    cycle = closed_cc_cycle(splits, "cc1", "2026-06", [], [])
+    assert cycle["posted_amount"] == "100.00"
 
 
 def test_bill_posted_sums_month_withdrawals():

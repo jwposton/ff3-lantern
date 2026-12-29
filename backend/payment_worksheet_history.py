@@ -1,8 +1,9 @@
-"""Past-month worksheet posted amounts and closed credit-card cycles (#167)."""
+"""Past-month worksheet posted amounts and closed credit-card cycles (#167, #173)."""
 
 from __future__ import annotations
 
 from calendar import monthrange
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -27,6 +28,7 @@ from payment_worksheet_liabilities import (
 )
 from payment_worksheet_refresh import (
     _activity_description,
+    _activity_fetch_start,
     _activity_kind_label,
     _activity_payee,
     _amount_for_card_activity,
@@ -46,14 +48,62 @@ def month_bounds(month: str) -> tuple[str, str]:
     return f"{month}-01", f"{month}-{last:02d}"
 
 
-def lookback_start(month: str, months: int = 36) -> str:
-    year = int(month[:4])
-    mon = int(month[5:7])
-    mon -= months
-    while mon <= 0:
-        mon += 12
-        year -= 1
-    return f"{year}-{mon:02d}-01"
+def _day_before(iso_day: str) -> str:
+    return (date.fromisoformat(iso_day) - timedelta(days=1)).isoformat()
+
+
+def _card_payment_dates(splits: list[dict[str, Any]], card_id: str) -> list[str]:
+    return sorted(
+        {
+            _split_date(split)
+            for split in splits
+            if _is_payment_to_card(split, card_id) and _split_date(split)
+        }
+    )
+
+
+def cards_missing_prior_payment(
+    splits: list[dict[str, Any]],
+    card_ids: list[str],
+    month: str,
+) -> list[str]:
+    """Cards paid in *month* whose previous payment is not in *splits*."""
+    missing: list[str] = []
+    for card_id in card_ids:
+        payment_dates = _card_payment_dates(splits, card_id)
+        in_month = [value for value in payment_dates if value[:7] == month]
+        if not in_month:
+            continue
+        end_payment = in_month[-1]
+        if not any(value < end_payment for value in payment_dates):
+            missing.append(card_id)
+    return missing
+
+
+async def fetch_splits_for_closed_cycles(
+    client: FireflyClient,
+    month: str,
+    card_ids: list[str],
+    *,
+    max_lookback_months: int = 36,
+) -> list[dict[str, Any]]:
+    """Load selected + previous month, then walk back until prior card payments exist."""
+    month_end = month_bounds(month)[1]
+    window_start = _activity_fetch_start(month)
+    splits = await client.fetch_splits(window_start, month_end)
+    months_loaded = 2
+    while (
+        cards_missing_prior_payment(splits, card_ids, month)
+        and months_loaded < max_lookback_months
+    ):
+        older_end = _day_before(window_start)
+        window_start = _activity_fetch_start(window_start[:7])
+        older = await client.fetch_splits(window_start, older_end)
+        months_loaded += 1
+        if not older:
+            break
+        splits = older + splits
+    return splits
 
 
 def _decimal_amount(value: Any) -> Decimal:
@@ -349,7 +399,12 @@ async def enrich_past_month_envelope(
         envelope = await fill_unrefreshed_past_month(client, envelope, month)
 
     month_start, month_end = month_bounds(month)
-    splits = await client.fetch_splits(lookback_start(month), month_end)
+    card_ids = [
+        str(card["account_id"])
+        for card in envelope.get("credit_cards") or []
+        if card.get("account_id")
+    ]
+    splits = await fetch_splits_for_closed_cycles(client, month, card_ids)
     accounts = await client.fetch_accounts()
 
     async def posted_for_bill(row: dict[str, Any]) -> None:

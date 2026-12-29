@@ -152,8 +152,12 @@ def test_past_month_get_fills_posted_without_refresh(
 
     from routes import payment_run as payment_run_mod
 
+    fetched: dict[str, str] = {}
+
     class _FakeFirefly(FireflyClient):
         async def fetch_splits(self, start, end):
+            fetched["start"] = start
+            fetched["end"] = end
             return []
 
         async def fetch_accounts(self):
@@ -192,6 +196,7 @@ def test_past_month_get_fills_posted_without_refresh(
     assert body["credit_cards"][0]["posted_amount"] == "0.00"
     assert body["credit_cards"][0]["owed"] == "1200.00"
     assert body["credit_cards"][0]["new_transactions"] == []
+    assert fetched == {"start": "2019-12-01", "end": "2020-01-31"}
 
 
 def test_past_month_get_survives_missing_firefly_bill(
