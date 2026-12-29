@@ -99,10 +99,14 @@ describe("BillShareReportPage", () => {
       expect(screen.getByText("Cell")).toBeTruthy()
     })
     expect(screen.getByText(/Parties included: Self, Spouse/)).toBeTruthy()
+    expect(screen.getAllByText("40%").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("60%").length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole("button", { name: "Show transactions" }))
     await waitFor(() => {
       expect(screen.getByText(/Verizon/)).toBeTruthy()
     })
+    expect(screen.getAllByText("40%").length).toBeGreaterThan(1)
+    expect(screen.getAllByText("60%").length).toBeGreaterThan(1)
   })
 
   it("shows month subtotals apart from category rows", async () => {
@@ -193,5 +197,7 @@ describe("BillShareReportPage", () => {
     expect(screen.getByText("Cell")).toBeTruthy()
     expect(screen.getByText("Total")).toBeTruthy()
     expect(screen.getAllByText("$750.00").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("40%").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("60%").length).toBeGreaterThan(0)
   })
 })

@@ -16,6 +16,7 @@ import { useCanWriteResource } from "@/hooks/useCanWriteResource"
 import {
   formatBillShareMonth,
   formatMoney,
+  formatSharePercent,
   periodForPreset,
   type PeriodPreset,
 } from "@/lib/billShare"
@@ -27,6 +28,23 @@ import {
   issueBillShareStatement,
   saveBillShareReportPrefs,
 } from "@/lib/billShareApi"
+
+function ShareAmount({
+  amount,
+  billTotal,
+}: {
+  amount: string | undefined
+  billTotal: string
+}) {
+  return (
+    <TableCell className="text-right tabular-nums">
+      <div>{formatMoney(amount)}</div>
+      <div className="text-muted-foreground text-xs">
+        {formatSharePercent(amount, billTotal)}
+      </div>
+    </TableCell>
+  )
+}
 
 export function BillShareReportPage() {
   const canWrite = useCanWriteResource("bill_share")
@@ -217,7 +235,9 @@ export function BillShareReportPage() {
               </CardTitle>
               <p className="text-muted-foreground text-sm">
                 Parties included: {report.named_parties.join(", ")}. Bill total
-                stays the full bill when a party column is off.
+                stays the full bill when a party column is off. Percents are
+                each party&apos;s dollars divided by that row&apos;s bill total,
+                after pins.
               </p>
             </CardHeader>
           </Card>
@@ -252,12 +272,11 @@ export function BillShareReportPage() {
                           {formatMoney(month.bill_total)}
                         </TableCell>
                         {includedParties.map((party) => (
-                          <TableCell
+                          <ShareAmount
                             key={party.id}
-                            className="text-right tabular-nums"
-                          >
-                            {formatMoney(month.totals[party.id])}
-                          </TableCell>
+                            amount={month.totals[party.id]}
+                            billTotal={month.bill_total}
+                          />
                         ))}
                       </TableRow>
                     ))}
@@ -294,12 +313,11 @@ export function BillShareReportPage() {
                           {formatMoney(category.bill_total)}
                         </TableCell>
                         {includedParties.map((party) => (
-                          <TableCell
+                          <ShareAmount
                             key={party.id}
-                            className="text-right tabular-nums"
-                          >
-                            {formatMoney(category.totals[party.id])}
-                          </TableCell>
+                            amount={category.totals[party.id]}
+                            billTotal={category.bill_total}
+                          />
                         ))}
                       </TableRow>
                       {showTransactions
@@ -313,12 +331,11 @@ export function BillShareReportPage() {
                                 {formatMoney(journal.amount)}
                               </TableCell>
                               {includedParties.map((party) => (
-                                <TableCell
+                                <ShareAmount
                                   key={party.id}
-                                  className="text-right tabular-nums"
-                                >
-                                  {formatMoney(journal.shares[party.id])}
-                                </TableCell>
+                                  amount={journal.shares[party.id]}
+                                  billTotal={journal.amount}
+                                />
                               ))}
                             </TableRow>
                           ))
@@ -331,12 +348,11 @@ export function BillShareReportPage() {
                       {formatMoney(report.bill_total)}
                     </TableCell>
                     {includedParties.map((party) => (
-                      <TableCell
+                      <ShareAmount
                         key={party.id}
-                        className="text-right tabular-nums"
-                      >
-                        {formatMoney(report.totals[party.id])}
-                      </TableCell>
+                        amount={report.totals[party.id]}
+                        billTotal={report.bill_total}
+                      />
                     ))}
                   </TableRow>
                 </TableBody>
