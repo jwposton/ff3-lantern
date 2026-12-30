@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.3] - 2026-12-29
+
 ### Fixed
 
 - **Bill Share journal amounts** — typing a party dollar share on a specific bill keeps the digits as entered, so the next character continues the amount; the cell formats to cents when it is left (#181)
@@ -647,7 +649,8 @@ First stable release: self-hosted Firefly III analytics with production Docker d
 
 - Firefly API token stays server-side only; CORS restricted to configured origins
 
-[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.2.2...HEAD
+[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.2.3...HEAD
+[3.2.3]: https://github.com/jwposton/ff3-lantern/compare/v3.2.2...v3.2.3
 [3.2.2]: https://github.com/jwposton/ff3-lantern/compare/v3.2.1...v3.2.2
 [3.2.1]: https://github.com/jwposton/ff3-lantern/compare/v3.2.0...v3.2.1
 [3.2.0]: https://github.com/jwposton/ff3-lantern/compare/v3.1.3...v3.2.0
