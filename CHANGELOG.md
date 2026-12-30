@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.4] - 2026-12-29
+
 ### Added
 
 - **Bill Share split percents** — Report and issued PDFs show each party’s calculated percent of the bill total next to the dollar share, using resolved amounts after pins (#179)
@@ -653,7 +655,8 @@ First stable release: self-hosted Firefly III analytics with production Docker d
 
 - Firefly API token stays server-side only; CORS restricted to configured origins
 
-[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.2.3...HEAD
+[Unreleased]: https://github.com/jwposton/ff3-lantern/compare/v3.2.4...HEAD
+[3.2.4]: https://github.com/jwposton/ff3-lantern/compare/v3.2.3...v3.2.4
 [3.2.3]: https://github.com/jwposton/ff3-lantern/compare/v3.2.2...v3.2.3
 [3.2.2]: https://github.com/jwposton/ff3-lantern/compare/v3.2.1...v3.2.2
 [3.2.1]: https://github.com/jwposton/ff3-lantern/compare/v3.2.0...v3.2.1
