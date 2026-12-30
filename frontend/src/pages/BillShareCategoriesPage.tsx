@@ -15,8 +15,11 @@ import {
 } from "@/components/ui/table"
 import { useCanWriteResource } from "@/hooks/useCanWriteResource"
 import {
+  commitShareEdit,
   displayFraction,
   formatMoney,
+  formatShareDrafts,
+  journalPinDirty,
   periodForPreset,
   rebalanceShares,
   type BillShareCategoryRow,
@@ -318,6 +321,11 @@ export function BillShareCategoriesPage() {
                             <TableBody>
                               {row.journals.map((journal) => {
                                 const shares = journalShares(journal)
+                                const pinDirty = journalPinDirty(
+                                  journal.shares,
+                                  shareDrafts[journal.transaction_journal_id],
+                                  parties.map((party) => party.id),
+                                )
                                 return (
                                   <TableRow key={journal.transaction_journal_id}>
                                     <TableCell>
@@ -335,6 +343,7 @@ export function BillShareCategoriesPage() {
                                         {canWrite ? (
                                           <Input
                                             aria-label={`${journal.description} ${party.name}`}
+                                            inputMode="decimal"
                                             value={shares[party.id] ?? "0.00"}
                                             onChange={(event) =>
                                               setShareDrafts((current) => ({
@@ -349,6 +358,25 @@ export function BillShareCategoriesPage() {
                                                   ),
                                               }))
                                             }
+                                            onBlur={() =>
+                                              setShareDrafts((current) => {
+                                                const draft =
+                                                  current[
+                                                    journal.transaction_journal_id
+                                                  ]
+                                                if (!draft) return current
+                                                return {
+                                                  ...current,
+                                                  [journal.transaction_journal_id]:
+                                                    commitShareEdit(
+                                                      draft,
+                                                      party.id,
+                                                      journal.amount,
+                                                      selfId,
+                                                    ),
+                                                }
+                                              })
+                                            }
                                           />
                                         ) : (
                                           formatMoney(shares[party.id])
@@ -361,13 +389,16 @@ export function BillShareCategoriesPage() {
                                           <Button
                                             type="button"
                                             size="sm"
-                                            variant="outline"
+                                            variant={
+                                              pinDirty ? "default" : "outline"
+                                            }
                                             onClick={() =>
                                               run(async () => {
                                                 await saveBillSharePin(
                                                   journal.transaction_journal_id,
                                                   {
-                                                    shares,
+                                                    shares:
+                                                      formatShareDrafts(shares),
                                                     bill_amount: journal.amount,
                                                     category: journal.category,
                                                     description:
@@ -375,6 +406,13 @@ export function BillShareCategoriesPage() {
                                                     date: journal.date,
                                                   },
                                                 )
+                                                setShareDrafts((current) => {
+                                                  const next = { ...current }
+                                                  delete next[
+                                                    journal.transaction_journal_id
+                                                  ]
+                                                  return next
+                                                })
                                               })
                                             }
                                           >

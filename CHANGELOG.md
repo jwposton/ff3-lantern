@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Bill Share journal amounts** — typing a party dollar share on a specific bill keeps the digits as entered, so the next character continues the amount; the cell formats to cents when it is left (#181)
+
+### Changed
+
+- **Bill Share Pin** — the journal Pin button highlights when that bill’s party amounts have unsaved edits (#182)
+
 ## [3.2.2] - 2026-12-29
 
 ### Changed
