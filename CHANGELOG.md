@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Bill Share split percents** — Report and issued PDFs show each party’s calculated percent of the bill total next to the dollar share, using resolved amounts after pins (#179)
+
 ## [3.2.3] - 2026-12-29
 
 ### Fixed

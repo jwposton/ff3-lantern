@@ -5,6 +5,7 @@ import {
   displayFraction,
   formatBillShareMonth,
   formatShareDrafts,
+  formatSharePercent,
   journalPinDirty,
   periodForPreset,
   rebalanceShares,
@@ -24,6 +25,14 @@ describe("bill share helpers", () => {
 
   it("formats a month key as a month name", () => {
     expect(formatBillShareMonth("2026-10")).toBe("October 2026")
+  })
+
+  it("calculates a share percent from the resolved dollars", () => {
+    expect(formatSharePercent("150.00", "375.00")).toBe("40%")
+    expect(formatSharePercent("225.00", "375.00")).toBe("60%")
+    expect(formatSharePercent("100.00", "300.00")).toBe("33.3%")
+    expect(formatSharePercent("0.00", "300.00")).toBe("0%")
+    expect(formatSharePercent("10.00", "0.00")).toBe("0%")
   })
 
   it("keeps a journal row summed to the bill when a party share changes", () => {

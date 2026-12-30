@@ -110,6 +110,14 @@ def client(data_dir, monkeypatch):
     main.app.dependency_overrides.clear()
 
 
+def test_share_percent_uses_resolved_dollars():
+    assert bill_share.share_percent("150.00", "375.00") == "40%"
+    assert bill_share.share_percent("225.00", "375.00") == "60%"
+    assert bill_share.share_percent("100.00", "300.00") == "33.3%"
+    assert bill_share.share_percent("0.00", "300.00") == "0%"
+    assert bill_share.share_percent("10.00", "0.00") == "0%"
+
+
 def test_unconfigured_journal_resolves_to_self():
     resolved = bill_share.resolve_journal(
         amount=Decimal("50.00"),
@@ -296,6 +304,51 @@ def test_categories_fraction_pin_stale_and_orphan(client):
     assert orphan_view["orphan_pins"][0]["transaction_journal_id"] == "1843"
 
 
+def test_report_percent_follows_pinned_dollars(client):
+    client.put(
+        "/api/bill-share/category-fractions",
+        json={"category": "Cell", "fractions": {"self": "1/2", "spouse": "1/2"}},
+    )
+    pin = client.put(
+        "/api/bill-share/pins/1842",
+        json={
+            "bill_amount": "375.00",
+            "shares": {"self": "150.00", "spouse": "225.00", "kids": "0.00"},
+            "category": "Cell",
+            "description": "Verizon",
+            "date": "2026-03-04",
+        },
+    )
+    assert pin.status_code == 200
+    report = client.get(
+        "/api/bill-share/report",
+        params={
+            "start": "2026-03-01",
+            "end": "2026-03-31",
+            "anchor_party_id": "spouse",
+            "included_party_ids": "self,spouse",
+            "show_transactions": True,
+        },
+    ).json()
+    cell = next(row for row in report["categories"] if row["category"] == "Cell")
+    assert cell["totals"]["self"] == "150.00"
+    assert cell["totals"]["spouse"] == "225.00"
+    assert bill_share.share_percent(cell["totals"]["self"], cell["bill_total"]) == "40%"
+    assert bill_share.share_percent(cell["totals"]["spouse"], cell["bill_total"]) == "60%"
+    journal = cell["journals"][0]
+    assert journal["pinned"] is True
+    assert bill_share.share_percent(journal["shares"]["self"], journal["amount"]) == "40%"
+    from bill_share_pdf import render_statement_pdf
+
+    pdf = render_statement_pdf(
+        report, issued_at="2026-03-31T00:00:00+00:00", issuer="Lantern"
+    )
+    text = pdf.decode("latin-1")
+    assert "40%" in text
+    assert "60%" in text
+    assert "50%" not in text
+
+
 def test_hide_order_and_report_anchor(client):
     client.put(
         "/api/bill-share/category-fractions",
@@ -351,6 +404,9 @@ def test_hide_order_and_report_anchor(client):
     assert phone["totals"]["spouse"] == "100.00"
     assert "kids" not in phone["totals"]
     assert phone["journals"]
+    cell = next(row for row in spouse["categories"] if row["category"] == "Cell")
+    assert bill_share.share_percent(cell["totals"]["self"], cell["bill_total"]) == "40%"
+    assert bill_share.share_percent(cell["totals"]["spouse"], cell["bill_total"]) == "60%"
 
     kids = client.get(
         "/api/bill-share/report",
@@ -394,6 +450,9 @@ def test_multi_month_report_month_totals_match_category_total(client):
     assert "March 2026" in text
     assert "April 2026" in text
     assert "2026-03" not in text.split("Month subtotals", 1)[1].split("Categories", 1)[0]
+    assert "40%" in text
+    assert "60%" in text
+    assert "after pins" in text
 
 
 def test_issue_pdf_is_frozen_and_second_issue_is_new_row(client, data_dir):
@@ -439,6 +498,7 @@ def test_issue_pdf_is_frozen_and_second_issue_is_new_row(client, data_dir):
     assert second.status_code == 200
     assert second.json()["id"] != first_body["id"]
     assert second.json()["filename"] != first_body["filename"]
+    assert b"40%" in original
     library = client.get("/api/bill-share/statements").json()["data"]
     assert len(library) == 2
     assert (data_dir / "bill-share" / first_body["filename"]).is_file()

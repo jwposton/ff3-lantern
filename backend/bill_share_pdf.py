@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from bill_share import share_percent as _percent
+
 
 def _escape(text: str) -> str:
     return (
@@ -79,24 +81,27 @@ def _statement_lines(
             )
         )
         for month in months:
-            month_values = [
-                _month_label(month["month"]),
-                _money(month["bill_total"]),
-            ] + [
-                _money((month.get("totals") or {}).get(party["id"], "0"))
-                for party in included
-            ]
-            lines.append(_row(month_values, widths=_widths(len(included))))
+            lines.extend(
+                _share_rows(
+                    _month_label(month["month"]),
+                    month["bill_total"],
+                    month.get("totals") or {},
+                    included,
+                )
+            )
         lines.append("-" * 92)
         lines.append("Categories")
     lines.append(_row(headers, widths=_widths(len(included))))
     lines.append("-" * 92)
     for category in statement.get("categories") or []:
-        values = [category["category"], _money(category["bill_total"])] + [
-            _money((category.get("totals") or {}).get(party["id"], "0"))
-            for party in included
-        ]
-        lines.append(_row(values, widths=_widths(len(included))))
+        lines.extend(
+            _share_rows(
+                category["category"],
+                category["bill_total"],
+                category.get("totals") or {},
+                included,
+            )
+        )
         if statement.get("show_transactions"):
             for journal in category.get("journals") or []:
                 mark = "pin " if journal.get("pinned") else "    "
@@ -104,24 +109,49 @@ def _statement_lines(
                     f"  {mark}{journal.get('date', '')} "
                     f"{journal.get('description', '')}"
                 )
-                journal_values = [label, _money(journal.get("amount"))] + [
-                    _money((journal.get("shares") or {}).get(party["id"], "0"))
-                    for party in included
-                ]
-                lines.append(_row(journal_values, widths=_widths(len(included))))
+                lines.extend(
+                    _share_rows(
+                        label,
+                        journal.get("amount"),
+                        journal.get("shares") or {},
+                        included,
+                    )
+                )
     lines.append("-" * 92)
-    total_values = ["Total", _money(statement.get("bill_total"))] + [
-        _money((statement.get("totals") or {}).get(party["id"], "0"))
-        for party in included
-    ]
-    lines.append(_row(total_values, widths=_widths(len(included))))
+    lines.extend(
+        _share_rows(
+            "Total",
+            statement.get("bill_total"),
+            statement.get("totals") or {},
+            included,
+        )
+    )
+    lines.append("")
+    lines.append(
+        "Percents are each party's dollars divided by that row's bill total, after pins."
+    )
     omitted = statement.get("omitted_party_ids") or []
     if omitted:
-        lines.append("")
         lines.append(
             "Party columns can add up to less than Bill total when a party is omitted."
         )
     return lines
+
+
+def _share_rows(
+    label: str,
+    bill_total: Any,
+    amounts: dict[str, Any],
+    included: list[dict[str, Any]],
+) -> list[str]:
+    widths = _widths(len(included))
+    dollars = [label, _money(bill_total)] + [
+        _money(amounts.get(party["id"], "0")) for party in included
+    ]
+    percents = ["", ""] + [
+        _percent(amounts.get(party["id"], "0"), bill_total) for party in included
+    ]
+    return [_row(dollars, widths=widths), _row(percents, widths=widths)]
 
 
 def _widths(party_count: int) -> list[int]:

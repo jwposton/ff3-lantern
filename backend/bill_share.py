@@ -26,6 +26,18 @@ def money_str(value: Any) -> str:
     return f"{money(value):.2f}"
 
 
+def share_percent(share: Any, bill_total: Any) -> str:
+    bill = money(bill_total)
+    if bill == 0:
+        return "0%"
+    pct = (money(share) / bill * Decimal(100)).quantize(
+        Decimal("0.1"), rounding=ROUND_HALF_UP
+    )
+    if pct == pct.to_integral():
+        return f"{int(pct)}%"
+    return f"{pct}%"
+
+
 def parse_fraction(raw: Any) -> Fraction:
     if raw is None:
         return Fraction(0)

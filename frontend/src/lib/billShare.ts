@@ -140,6 +140,17 @@ export function formatMoney(value: string | number | null | undefined): string {
   }).format(parsed)
 }
 
+export function formatSharePercent(
+  share: string | number | null | undefined,
+  billTotal: string | number | null | undefined,
+): string {
+  const amount = parseAmount(String(share ?? "0"))
+  const bill = parseAmount(String(billTotal ?? "0"))
+  if (bill === 0) return "0%"
+  const rounded = Math.round((amount / bill) * 1000) / 10
+  return Number.isInteger(rounded) ? `${rounded}%` : `${rounded.toFixed(1)}%`
+}
+
 export function displayFraction(
   fractions: Record<string, string>,
   partyId: string,
