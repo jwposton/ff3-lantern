@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  commitShareEdit,
   displayFraction,
   formatBillShareMonth,
+  formatShareDrafts,
   formatSharePercent,
+  journalPinDirty,
   periodForPreset,
   rebalanceShares,
 } from "./billShare"
@@ -40,7 +43,61 @@ describe("bill share helpers", () => {
       "120.00",
       "self",
     )
+    expect(next.kids).toBe("45")
+    expect(next.self).toBe("75.00")
+  })
+
+  it("keeps in-progress journal amounts so the next digit can follow", () => {
+    const afterFour = rebalanceShares(
+      { self: "120.00", spouse: "0.00", kids: "0.00" },
+      "kids",
+      "4",
+      "120.00",
+      "self",
+    )
+    expect(afterFour.kids).toBe("4")
+    expect(afterFour.self).toBe("116.00")
+
+    const afterDecimal = rebalanceShares(
+      afterFour,
+      "kids",
+      "4.",
+      "120.00",
+      "self",
+    )
+    expect(afterDecimal.kids).toBe("4.")
+    expect(afterDecimal.self).toBe("116.00")
+  })
+
+  it("formats a journal amount to cents when the cell is committed", () => {
+    const next = commitShareEdit(
+      { self: "75.00", spouse: "0.00", kids: "45." },
+      "kids",
+      "120.00",
+      "self",
+    )
     expect(next.kids).toBe("45.00")
     expect(next.self).toBe("75.00")
+    expect(formatShareDrafts({ self: "75", kids: "45.5" })).toEqual({
+      self: "75.00",
+      kids: "45.50",
+    })
+  })
+
+  it("treats a journal pin as dirty only when the dollars differ", () => {
+    const saved = { self: "150.00", spouse: "225.00" }
+    expect(journalPinDirty(saved, undefined, ["self", "spouse"])).toBe(false)
+    expect(
+      journalPinDirty(saved, { self: "150.00", spouse: "225" }, [
+        "self",
+        "spouse",
+      ]),
+    ).toBe(false)
+    expect(
+      journalPinDirty(saved, { self: "175.00", spouse: "200" }, [
+        "self",
+        "spouse",
+      ]),
+    ).toBe(true)
   })
 })

@@ -174,6 +174,21 @@ export function moneyFixed(value: number): string {
   return value.toFixed(2)
 }
 
+export function formatShareInput(value: string): string {
+  return moneyFixed(parseAmount(value))
+}
+
+export function formatShareDrafts(
+  shares: Record<string, string>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(shares).map(([partyId, value]) => [
+      partyId,
+      formatShareInput(value),
+    ]),
+  )
+}
+
 export function rebalanceShares(
   shares: Record<string, string>,
   changedPartyId: string,
@@ -181,7 +196,7 @@ export function rebalanceShares(
   total: string,
   selfId: string,
 ): Record<string, string> {
-  const next = { ...shares, [changedPartyId]: moneyFixed(parseAmount(nextValue)) }
+  const next = { ...shares, [changedPartyId]: nextValue }
   const bill = parseAmount(total)
   if (changedPartyId === selfId) {
     return next
@@ -191,4 +206,32 @@ export function rebalanceShares(
     .reduce((sum, [, amount]) => sum + parseAmount(amount), 0)
   next[selfId] = moneyFixed(bill - others)
   return next
+}
+
+export function commitShareEdit(
+  shares: Record<string, string>,
+  changedPartyId: string,
+  total: string,
+  selfId: string,
+): Record<string, string> {
+  return rebalanceShares(
+    shares,
+    changedPartyId,
+    formatShareInput(shares[changedPartyId] ?? ""),
+    total,
+    selfId,
+  )
+}
+
+export function journalPinDirty(
+  saved: Record<string, string>,
+  draft: Record<string, string> | undefined,
+  partyIds: string[],
+): boolean {
+  if (!draft) return false
+  return partyIds.some(
+    (partyId) =>
+      formatShareInput(draft[partyId] ?? "") !==
+      formatShareInput(saved[partyId] ?? "0"),
+  )
 }
